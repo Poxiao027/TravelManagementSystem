@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+
+{% block title %}线路详情 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <div id="routeDetail" class="route-detail">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const routeId = {{ route_id }};
+
+async function loadRouteDetail() {
+    try {
+        const res = await fetch(`/api/routes/${routeId}`);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderRouteDetail(data.data);
+        } else {
+            document.getElementById('routeDetail').innerHTML = '<p class="empty-text">线路不存在</p>';
+        }
+    } catch (e) {
+        document.getElementById('routeDetail').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderRouteDetail(route) {
+    const container = document.getElementById('routeDetail');
+    loadGalleryHtml('routes', routeId).then(galleryHtml => {
+        container.innerHTML = `
+            <div class="detail-header">
+                <div class="detail-img">
+                    <img src="${route.image_url || ''}" alt="${route.route_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22600%22 height=%22400%22><rect fill=%22%23e3f2fd%22 width=%22600%22 height=%22400%22/><text fill=%22%231976d2%22 font-size=%2224%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${route.route_name}</text></svg>'" onclick="openLightbox(this.src)" style="cursor:pointer">
+                </div>
+                <div class="detail-info">
+                    <span class="detail-category">${route.category || '旅游线路'}</span>
+                    <h1>${escapeHtml(route.route_name)}</h1>
+                    <div class="detail-meta">
+                        <span><i class="fas fa-map-marker-alt"></i> ${escapeHtml(route.departure_city)} → ${escapeHtml(route.destination)}</span>
+                        <span><i class="fas fa-calendar"></i> ${route.days}天</span>
+                        <span><i class="fas fa-users"></i> ${route.min_people}-${route.max_people}人</span>
+                        ${route.avg_rating ? `<span><i class="fas fa-star" style="color:#f59e0b"></i> ${route.avg_rating}分 (${route.review_count}评)</span>` : ''}
+                    </div>
+                    <div class="detail-price-box">
+                        ${route.discount_price ? 
+                            `<span class="detail-price">¥${route.discount_price}</span><span class="detail-original">¥${route.price}</span>` :
+                            `<span class="detail-price">¥${route.price}</span>`
+                        }
+                        <span class="detail-price-unit">/人起</span>
+                    </div>
+                    <div class="detail-desc">${escapeHtml(route.description || '暂无描述')}</div>
+                </div>
+            </div>
+
+            ${route.itinerary ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-list-ol"></i> 行程安排</h2>
+                <div class="itinerary-content">${escapeHtml(route.itinerary)}</div>
+            </div>` : ''}
+
+            ${galleryHtml}
+
+            ${route.attractions && route.attractions.length > 0 ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-mountain"></i> 游览景点</h2>
+                <div class="detail-attractions">
+                    ${route.attractions.map(a => `
+                        <div class="detail-attraction-item" style="cursor:pointer" onclick="location.href='/attractions/${a.attraction_id}'">
+                            <div class="detail-attraction-day">第${a.day_number || '?'}天</div>
+                            <div class="detail-attraction-info">
+                                <h4>${escapeHtml(a.attraction_name)}</h4>
+                                <p><i class="fas fa-map-marker-alt"></i> ${escapeHtml(a.city)} | ${escapeHtml(a.category || '')} | ${a.ticket_price > 0 ? '门票¥' + a.ticket_price : '免费'}</p>
+                                ${a.visit_duration ? `<p><i class="fas fa-clock"></i> 游览时长：${escapeHtml(a.visit_duration)}</p>` : ''}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>` : ''}
+
+            ${route.hotels && route.hotels.length > 0 ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-hotel"></i> 住宿酒店</h2>
+                <div class="detail-hotels">
+                    ${route.hotels.map(h => `
+                        <div class="detail-hotel-item">
+                            <div class="detail-hotel-info">
+                                <h4>${escapeHtml(h.hotel_name)} ${'★'.repeat(h.star_level || 0)}</h4>
+                                <p><i class="fas fa-map-marker-alt"></i> ${escapeHtml(h.city)} | ${escapeHtml(h.room_name || '')} | ${h.nights || 1}晚</p>
+                                ${h.room_price ? `<p><i class="fas fa-yen-sign"></i> ¥${h.room_price}/晚</p>` : ''}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>` : ''}
+
+            <div class="detail-section">
+                <h2><i class="fas fa-calendar-alt"></i> 选择出发日期</h2>
+                ${route.groups && route.groups.length > 0 ? `
+                    <div class="group-list">
+                        ${route.groups.map(g => `
+                            <div class="group-item">
+                                <div class="group-date">
+                                    <div class="group-depart">${formatDate(g.departure_date)}</div>
+                                    <div class="group-return">至 ${formatDate(g.return_date)}</div>
+                                </div>
+                                <div class="group-info">
+                                    <span><i class="fas fa-users"></i> 已报名${g.current_people}/${g.max_people}人</span>
+                                    ${g.guide_full_name ? `<span><i class="fas fa-user-tie"></i> 导游：<a href="/guides/${g.guide_id}" style="color:var(--primary);text-decoration:none;">${escapeHtml(g.guide_full_name)}</a></span>` : (g.guide_name ? `<span><i class="fas fa-user-tie"></i> 导游：${escapeHtml(g.guide_name)}</span>` : '')}
+                                </div>
+                                ${g.guide_full_name ? `
+                                <div class="group-guide-card" onclick="location.href='/guides/${g.guide_id}'" style="cursor:pointer">
+                                    <img src="${g.guide_avatar || ''}" class="group-guide-avatar" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22><rect fill=%22%23e3f2fd%22 width=%2240%22 height=%2240%22/><text fill=%22%231565c0%22 font-size=%2216%22 x=%2250%25%22 y=%2255%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${g.guide_full_name.charAt(0)}</text></svg>'">
+                                    <div class="group-guide-info">
+                                        <strong>${escapeHtml(g.guide_full_name)}</strong>
+                                        ${g.guide_experience ? `<span>${g.guide_experience}年经验</span>` : ''}
+                                        ${g.guide_rating ? `<span><i class="fas fa-star" style="color:#f59e0b"></i> ${g.guide_rating}</span>` : ''}
+                                        ${g.guide_specialty ? `<span>${g.guide_specialty.split('|')[0].trim()}</span>` : ''}
+                                    </div>
+                                </div>` : ''}
+                                <div class="group-progress">
+                                    <div class="progress-bar">
+                                        <div class="progress-fill" style="width:${Math.min(g.current_people / g.max_people * 100, 100)}%"></div>
+                                    </div>
+                                </div>
+                                <button class="btn btn-primary" onclick="bookRoute(${g.group_id}, ${route.route_id})">
+                                    立即预订
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : '<p class="empty-text">暂无可预订的团次</p>'}
+            </div>
+
+            ${route.reviews && route.reviews.length > 0 ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-comments"></i> 用户评价 (${route.review_count})</h2>
+                <div id="routeScoresArea"></div>
+                <div class="review-list">
+                    ${route.reviews.map(r => `
+                        <div class="review-item">
+                            <div class="review-header">
+                                <span class="review-user"><i class="fas fa-user-circle"></i> ${escapeHtml(r.real_name || r.username)}</span>
+                                <span class="review-rating">${getStars(r.rating)} ${r.rating}分</span>
+                                <span class="review-time">${formatDate(r.create_time)}</span>
+                            </div>
+                            <div class="review-content">${escapeHtml(r.content)}</div>
+                            ${(r.score_scenery || r.score_service) ? `
+                            <div class="review-scores-mini">
+                                <span title="景观"><i class="fas fa-mountain"></i> ${r.score_scenery}</span>
+                                <span title="服务"><i class="fas fa-concierge-bell"></i> ${r.score_service}</span>
+                                <span title="交通"><i class="fas fa-bus"></i> ${r.score_transport}</span>
+                                <span title="住宿"><i class="fas fa-bed"></i> ${r.score_accommodation}</span>
+                                <span title="餐饮"><i class="fas fa-utensils"></i> ${r.score_food}</span>
+                            </div>` : ''}
+                            ${r.images ? `<div class="review-images">${r.images.split(',').filter(u=>u).map(u => `<img src="${u.trim()}" onclick="openLightbox('${u.trim()}')">`).join('')}</div>` : ''}
+                        </div>
+                    `).join('')}
+                </div>
+            </div>` : ''}
+        `;
+        loadRouteScores();
+    });
+}
+
+async function loadRouteScores() {
+    try {
+        const res = await fetch(`/api/routes/${routeId}/scores`);
+        const data = await res.json();
+        if (data.code === 200 && data.data && data.data.review_count > 0) {
+            const s = data.data;
+            const area = document.getElementById('routeScoresArea');
+            if (!area) return;
+            area.innerHTML = `
+                <div class="scores-container" style="margin-bottom:20px;">
+                    <div class="radar-chart-wrap">
+                        <canvas id="routeRadarChart" width="300" height="300"></canvas>
+                    </div>
+                    <div class="scores-detail">
+                        <div class="score-item"><span class="score-label"><i class="fas fa-mountain"></i> 景观</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${(s.avg_scenery||0)/5*100}%"></div></div><span class="score-value">${s.avg_scenery||'-'}</span></div>
+                        <div class="score-item"><span class="score-label"><i class="fas fa-concierge-bell"></i> 服务</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${(s.avg_service||0)/5*100}%"></div></div><span class="score-value">${s.avg_service||'-'}</span></div>
+                        <div class="score-item"><span class="score-label"><i class="fas fa-bus"></i> 交通</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${(s.avg_transport||0)/5*100}%"></div></div><span class="score-value">${s.avg_transport||'-'}</span></div>
+                        <div class="score-item"><span class="score-label"><i class="fas fa-bed"></i> 住宿</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${(s.avg_accommodation||0)/5*100}%"></div></div><span class="score-value">${s.avg_accommodation||'-'}</span></div>
+                        <div class="score-item"><span class="score-label"><i class="fas fa-utensils"></i> 餐饮</span><div class="score-bar-bg"><div class="score-bar-fill" style="width:${(s.avg_food||0)/5*100}%"></div></div><span class="score-value">${s.avg_food||'-'}</span></div>
+                        <div class="score-total">共 ${s.review_count} 条评价</div>
+                    </div>
+                </div>
+            `;
+            drawRouteRadar(s);
+        }
+    } catch (e) { console.error(e); }
+}
+
+function drawRouteRadar(scores) {
+    const canvas = document.getElementById('routeRadarChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const cx = w / 2, cy = h / 2;
+    const maxR = Math.min(w, h) / 2 - 40;
+    const labels = ['景观', '服务', '交通', '住宿', '餐饮'];
+    const values = [scores.avg_scenery||0, scores.avg_service||0, scores.avg_transport||0, scores.avg_accommodation||0, scores.avg_food||0];
+    const n = labels.length;
+    ctx.clearRect(0, 0, w, h);
+    for (let level = 5; level >= 1; level--) {
+        const r = maxR * level / 5;
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+            const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+            const x = cx + r * Math.cos(angle), y = cy + r * Math.sin(angle);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = '#ddd'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + maxR * Math.cos(angle), cy + maxR * Math.sin(angle));
+        ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 1; ctx.stroke();
+        const lx = cx + (maxR + 24) * Math.cos(angle), ly = cy + (maxR + 24) * Math.sin(angle);
+        ctx.fillStyle = '#374151'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(labels[i], lx, ly);
+    }
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+        const r = maxR * values[i] / 5;
+        const x = cx + r * Math.cos(angle), y = cy + r * Math.sin(angle);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(59,130,246,0.15)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(59,130,246,0.8)'; ctx.lineWidth = 2; ctx.stroke();
+    for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+        const r = maxR * values[i] / 5;
+        ctx.beginPath(); ctx.arc(cx + r * Math.cos(angle), cy + r * Math.sin(angle), 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#3b82f6'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+async function bookRoute(groupId, routeId) {
+    // 检查登录状态
+    const user = await checkLogin();
+    if (!user) {
+        showToast('请先登录', 'warning');
+        setTimeout(() => window.location.href = '/login', 1000);
+        return;
+    }
+
+    // 显示预订弹窗
+    showModal(`
+        <h3>预订旅游线路</h3>
+        <form id="bookForm">
+            <div class="form-group">
+                <label>出行人数</label>
+                <input type="number" id="bookPeople" value="1" min="1" max="10" required>
+            </div>
+            <div class="form-group">
+                <label>联系人姓名</label>
+                <input type="text" id="bookName" value="${user.real_name || ''}" required>
+            </div>
+            <div class="form-group">
+                <label>联系电话</label>
+                <input type="tel" id="bookPhone" value="${user.phone || ''}" required>
+            </div>
+            <div class="form-group">
+                <label>身份证号</label>
+                <input type="text" id="bookIdCard" value="${user.id_card || ''}">
+            </div>
+            <div class="form-group">
+                <label>备注</label>
+                <textarea id="bookRemark" rows="2" placeholder="特殊需求请在此说明"></textarea>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">确认预订</button>
+            </div>
+        </form>
+    `);
+
+    document.getElementById('bookForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const peopleCount = parseInt(document.getElementById('bookPeople').value);
+        const contactName = document.getElementById('bookName').value.trim();
+        const contactPhone = document.getElementById('bookPhone').value.trim();
+        const contactIdCard = document.getElementById('bookIdCard').value.trim();
+        const remark = document.getElementById('bookRemark').value.trim();
+
+        try {
+            const res = await fetch('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    group_id: groupId,
+                    people_count: peopleCount,
+                    contact_name: contactName,
+                    contact_phone: contactPhone,
+                    contact_id_card: contactIdCard,
+                    remark: remark
+                })
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                hideModal();
+                showToast('预订成功！订单号：' + data.data.order_no, 'success');
+                setTimeout(() => window.location.href = '/orders', 1500);
+            } else {
+                showToast(data.msg, 'error');
+            }
+        } catch (e) {
+            showToast('预订失败，请稍后重试', 'error');
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', loadRouteDetail);
+</script>
+{% endblock %}

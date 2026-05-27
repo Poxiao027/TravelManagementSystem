@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}酒店住宿 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1><i class="fas fa-hotel"></i> 酒店住宿</h1>
+        <p>精选品质酒店，旅途中的温馨之家</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="filter-bar">
+            <div class="filter-group">
+                <label>城市：</label>
+                <select id="filterCity" onchange="loadHotels()">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>星级：</label>
+                <select id="filterStar" onchange="loadHotels()">
+                    <option value="">全部</option>
+                    <option value="5">五星级</option>
+                    <option value="4">四星级</option>
+                    <option value="3">三星级</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>搜索：</label>
+                <input type="text" id="filterKeyword" placeholder="搜索酒店..." onkeyup="if(event.key==='Enter')loadHotels()">
+            </div>
+            <button class="btn btn-primary" onclick="loadHotels()"><i class="fas fa-search"></i> 搜索</button>
+        </div>
+
+        <div class="hotel-grid" id="hotelList"></div>
+        <div class="pagination" id="pagination"></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+
+async function loadFilters() {
+    try {
+        const res = await fetch('/api/hotels/cities');
+        const data = await res.json();
+        if (data.code === 200) {
+            const sel = document.getElementById('filterCity');
+            data.data.forEach(c => { sel.innerHTML += `<option value="${c}">${c}</option>`; });
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function loadHotels(page) {
+    if (page) currentPage = page;
+    const city = document.getElementById('filterCity').value;
+    const star = document.getElementById('filterStar').value;
+    const keyword = document.getElementById('filterKeyword').value;
+
+    let url = `/api/hotels?page=${currentPage}&page_size=9`;
+    if (city) url += `&city=${encodeURIComponent(city)}`;
+    if (star) url += `&star=${star}`;
+    if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderHotels(data.data.list);
+            renderPagination(data.data);
+        }
+    } catch (e) {
+        document.getElementById('hotelList').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderHotels(hotels) {
+    const container = document.getElementById('hotelList');
+    if (!hotels || hotels.length === 0) {
+        container.innerHTML = '<p class="empty-text">暂无酒店数据</p>';
+        return;
+    }
+    container.innerHTML = hotels.map(h => `
+        <a href="/hotels/${h.hotel_id}" class="hotel-card" style="text-decoration:none;color:inherit;">
+            <div class="hotel-card-img">
+                <img src="${h.image_url || ''}" alt="${h.hotel_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22250%22><rect fill=%22%23fce4ec%22 width=%22400%22 height=%22250%22/><text fill=%22%23c62828%22 font-size=%2220%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${h.hotel_name}</text></svg>'">
+                <div class="hotel-star">${'★'.repeat(h.star_level || 0)}</div>
+            </div>
+            <div class="hotel-card-body">
+                <h3>${h.hotel_name}</h3>
+                <p class="hotel-city"><i class="fas fa-map-marker-alt"></i> ${h.city} | ${h.address || ''}</p>
+                <p class="hotel-desc">${(h.description || '').substring(0, 80)}${(h.description || '').length > 80 ? '...' : ''}</p>
+                <div class="hotel-meta">
+                    <span class="hotel-price">¥${h.min_price || '---'}<small>/晚起</small></span>
+                    <span class="hotel-rating"><i class="fas fa-star"></i> ${h.rating || '暂无'}</span>
+                    <span class="hotel-rooms">${h.room_type_count || 0}种房型</span>
+                </div>
+            </div>
+        </a>
+    `).join('');
+}
+
+function renderPagination(pageData) {
+    const container = document.getElementById('pagination');
+    const { page, total_pages } = pageData;
+    if (total_pages <= 1) { container.innerHTML = ''; return; }
+    let html = '';
+    if (page > 1) html += `<button class="page-btn" onclick="loadHotels(${page-1})"><i class="fas fa-chevron-left"></i></button>`;
+    for (let i = 1; i <= total_pages; i++) {
+        if (i === page) html += `<button class="page-btn active">${i}</button>`;
+        else if (Math.abs(i - page) <= 2 || i === 1 || i === total_pages) html += `<button class="page-btn" onclick="loadHotels(${i})">${i}</button>`;
+        else if (Math.abs(i - page) === 3) html += `<span class="page-ellipsis">...</span>`;
+    }
+    if (page < total_pages) html += `<button class="page-btn" onclick="loadHotels(${page+1})"><i class="fas fa-chevron-right"></i></button>`;
+    container.innerHTML = html;
+}
+
+document.addEventListener('DOMContentLoaded', () => { loadFilters().then(() => loadHotels()); });
+</script>
+{% endblock %}

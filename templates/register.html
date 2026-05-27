@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}注册 - 畅游天下{% endblock %}
+
+{% block content %}
+<div class="auth-page">
+    <div class="auth-container">
+        <div class="auth-header">
+            <h2><i class="fas fa-plane-departure"></i> 畅游天下</h2>
+            <p>创建账号，开启您的旅行之旅</p>
+        </div>
+        <form id="registerForm" class="auth-form">
+            <div class="form-group">
+                <label for="username"><i class="fas fa-user"></i> 用户名</label>
+                <input type="text" id="username" name="username" placeholder="请输入用户名" required>
+            </div>
+            <div class="form-group">
+                <label for="password"><i class="fas fa-lock"></i> 密码</label>
+                <input type="password" id="password" name="password" placeholder="请输入密码" required>
+            </div>
+            <div class="form-group">
+                <label for="confirmPassword"><i class="fas fa-lock"></i> 确认密码</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" placeholder="请再次输入密码" required>
+            </div>
+            <div class="form-group">
+                <label for="realName"><i class="fas fa-id-card"></i> 真实姓名</label>
+                <input type="text" id="realName" name="realName" placeholder="请输入真实姓名">
+            </div>
+            <div class="form-group">
+                <label for="phone"><i class="fas fa-phone"></i> 手机号</label>
+                <input type="tel" id="phone" name="phone" placeholder="请输入手机号">
+            </div>
+            <div class="form-group">
+                <label for="email"><i class="fas fa-envelope"></i> 邮箱</label>
+                <input type="email" id="email" name="email" placeholder="请输入邮箱">
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">注 册</button>
+        </form>
+        <div class="auth-footer">
+            <p>已有账号？<a href="/login">立即登录</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('registerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value.trim();
+    const confirmPassword = document.getElementById('confirmPassword').value.trim();
+    const realName = document.getElementById('realName').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const email = document.getElementById('email').value.trim();
+
+    if (!username || !password) {
+        showToast('用户名和密码不能为空', 'warning');
+        return;
+    }
+    if (password !== confirmPassword) {
+        showToast('两次密码输入不一致', 'warning');
+        return;
+    }
+    if (password.length < 6) {
+        showToast('密码长度不能少于6位', 'warning');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password, real_name: realName, phone, email })
+        });
+        const data = await res.json();
+        if (data.code === 200) {
+            showToast('注册成功，即将跳转登录页', 'success');
+            setTimeout(() => {
+                window.location.href = '/login';
+            }, 1000);
+        } else {
+            showToast(data.msg, 'error');
+        }
+    } catch (e) {
+        showToast('注册失败，请稍后重试', 'error');
+    }
+});
+</script>
+{% endblock %}

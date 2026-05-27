@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}个人中心 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1><i class="fas fa-user-circle"></i> 个人中心</h1>
+        <p>管理您的个人信息</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="profile-card" id="profileCard">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadProfile() {
+    try {
+        const res = await fetch('/api/user/info');
+        const data = await res.json();
+        if (data.code === 200) {
+            renderProfile(data.data);
+        } else {
+            window.location.href = '/login';
+        }
+    } catch (e) {
+        document.getElementById('profileCard').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderProfile(user) {
+    const container = document.getElementById('profileCard');
+    container.innerHTML = `
+        <div class="profile-header">
+            <div class="profile-avatar"><i class="fas fa-user-circle"></i></div>
+            <div class="profile-name">
+                <h2>${escapeHtml(user.real_name || user.username)}</h2>
+                <span class="profile-role">${user.role === 'ADMIN' ? '管理员' : '普通用户'}</span>
+            </div>
+        </div>
+        <form id="profileForm" class="profile-form">
+            <div class="form-row">
+                <div class="form-group">
+                    <label><i class="fas fa-user"></i> 用户名</label>
+                    <input type="text" value="${escapeHtml(user.username || '')}" disabled class="form-control-readonly">
+                </div>
+                <div class="form-group">
+                    <label><i class="fas fa-id-card"></i> 真实姓名</label>
+                    <input type="text" id="profileRealName" value="${escapeHtml(user.real_name || '')}" placeholder="请输入真实姓名">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label><i class="fas fa-venus-mars"></i> 性别</label>
+                    <select id="profileGender">
+                        <option value="">未设置</option>
+                        <option value="男" ${user.gender === '男' ? 'selected' : ''}>男</option>
+                        <option value="女" ${user.gender === '女' ? 'selected' : ''}>女</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label><i class="fas fa-phone"></i> 手机号</label>
+                    <input type="tel" id="profilePhone" value="${escapeHtml(user.phone || '')}" placeholder="请输入手机号">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label><i class="fas fa-envelope"></i> 邮箱</label>
+                    <input type="email" id="profileEmail" value="${escapeHtml(user.email || '')}" placeholder="请输入邮箱">
+                </div>
+                <div class="form-group">
+                    <label><i class="fas fa-id-badge"></i> 身份证号</label>
+                    <input type="text" id="profileIdCard" value="${escapeHtml(user.id_card || '')}" placeholder="请输入身份证号">
+                </div>
+            </div>
+            <div class="form-group">
+                <label><i class="fas fa-map-marker-alt"></i> 地址</label>
+                <input type="text" id="profileAddress" value="${escapeHtml(user.address || '')}" placeholder="请输入地址">
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存修改</button>
+                <button type="button" class="btn btn-secondary" onclick="showChangePassword()"><i class="fas fa-key"></i> 修改密码</button>
+            </div>
+        </form>
+    `;
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            real_name: document.getElementById('profileRealName').value.trim(),
+            gender: document.getElementById('profileGender').value,
+            phone: document.getElementById('profilePhone').value.trim(),
+            email: document.getElementById('profileEmail').value.trim(),
+            id_card: document.getElementById('profileIdCard').value.trim(),
+            address: document.getElementById('profileAddress').value.trim()
+        };
+        try {
+            const res = await fetch('/api/user/update', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                showToast('个人信息更新成功', 'success');
+                loadProfile();
+            } else {
+                showToast(data.msg, 'error');
+            }
+        } catch (e) {
+            showToast('更新失败', 'error');
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', loadProfile);
+</script>
+{% endblock %}

@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}热门景点 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1><i class="fas fa-mountain"></i> 热门景点</h1>
+        <p>发现中国最美景点，开启您的探索之旅</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="filter-bar">
+            <div class="filter-group">
+                <label>城市：</label>
+                <select id="filterCity" onchange="loadAttractions()">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>类别：</label>
+                <select id="filterCategory" onchange="loadAttractions()">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>搜索：</label>
+                <input type="text" id="filterKeyword" placeholder="搜索景点..." onkeyup="if(event.key==='Enter')loadAttractions()">
+            </div>
+            <button class="btn btn-primary" onclick="loadAttractions()"><i class="fas fa-search"></i> 搜索</button>
+        </div>
+
+        <div class="attraction-grid" id="attractionList"></div>
+        <div class="pagination" id="pagination"></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+
+async function loadFilters() {
+    try {
+        const [cityRes, catRes] = await Promise.all([
+            fetch('/api/attractions/cities'),
+            fetch('/api/attractions/categories')
+        ]);
+        const cityData = await cityRes.json();
+        const catData = await catRes.json();
+
+        if (cityData.code === 200) {
+            const sel = document.getElementById('filterCity');
+            cityData.data.forEach(c => { sel.innerHTML += `<option value="${c}">${c}</option>`; });
+        }
+        if (catData.code === 200) {
+            const sel = document.getElementById('filterCategory');
+            catData.data.forEach(c => { sel.innerHTML += `<option value="${c}">${c}</option>`; });
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function loadAttractions(page) {
+    if (page) currentPage = page;
+    const city = document.getElementById('filterCity').value;
+    const category = document.getElementById('filterCategory').value;
+    const keyword = document.getElementById('filterKeyword').value;
+
+    let url = `/api/attractions?page=${currentPage}&page_size=12`;
+    if (city) url += `&city=${encodeURIComponent(city)}`;
+    if (category) url += `&category=${encodeURIComponent(category)}`;
+    if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderAttractions(data.data.list);
+            renderPagination(data.data);
+        }
+    } catch (e) {
+        document.getElementById('attractionList').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderAttractions(attractions) {
+    const container = document.getElementById('attractionList');
+    if (!attractions || attractions.length === 0) {
+        container.innerHTML = '<p class="empty-text">暂无景点数据</p>';
+        return;
+    }
+    container.innerHTML = attractions.map(a => `
+        <a href="/attractions/${a.attraction_id}" class="attraction-card" style="text-decoration:none;color:inherit;">
+            <div class="attraction-card-img">
+                <img src="${a.image_url || ''}" alt="${a.attraction_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22200%22><rect fill=%22%23e8f5e9%22 width=%22300%22 height=%22200%22/><text fill=%22%232e7d32%22 font-size=%2218%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${a.attraction_name}</text></svg>'">
+            </div>
+            <div class="attraction-card-body">
+                <h3>${a.attraction_name}</h3>
+                <p class="attraction-city"><i class="fas fa-map-marker-alt"></i> ${a.city} · ${a.category || ''}</p>
+                <p class="attraction-desc">${(a.description || '').substring(0, 60)}...</p>
+                <div class="attraction-meta">
+                    <span class="attraction-price">${a.ticket_price > 0 ? '¥' + a.ticket_price : '免费'}</span>
+                    <span class="attraction-rating"><i class="fas fa-star"></i> ${a.rating || '暂无'}</span>
+                </div>
+                ${a.open_time ? `<p class="attraction-time"><i class="fas fa-clock"></i> ${a.open_time}</p>` : ''}
+            </div>
+        </a>
+    `).join('');
+}
+
+function renderPagination(pageData) {
+    const container = document.getElementById('pagination');
+    const { page, total_pages } = pageData;
+    if (total_pages <= 1) { container.innerHTML = ''; return; }
+    let html = '';
+    if (page > 1) html += `<button class="page-btn" onclick="loadAttractions(${page-1})"><i class="fas fa-chevron-left"></i></button>`;
+    for (let i = 1; i <= total_pages; i++) {
+        if (i === page) html += `<button class="page-btn active">${i}</button>`;
+        else if (Math.abs(i - page) <= 2 || i === 1 || i === total_pages) html += `<button class="page-btn" onclick="loadAttractions(${i})">${i}</button>`;
+        else if (Math.abs(i - page) === 3) html += `<span class="page-ellipsis">...</span>`;
+    }
+    if (page < total_pages) html += `<button class="page-btn" onclick="loadAttractions(${page+1})"><i class="fas fa-chevron-right"></i></button>`;
+    container.innerHTML = html;
+}
+
+document.addEventListener('DOMContentLoaded', () => { loadFilters().then(() => loadAttractions()); });
+</script>
+{% endblock %}

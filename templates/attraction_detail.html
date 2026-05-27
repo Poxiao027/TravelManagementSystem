@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}景点详情 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <div id="attractionDetail" class="route-detail">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const attractionId = {{ attraction_id }};
+
+async function loadAttractionDetail() {
+    try {
+        const res = await fetch(`/api/attractions/${attractionId}`);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderAttractionDetail(data.data);
+        } else {
+            document.getElementById('attractionDetail').innerHTML = '<p class="empty-text">景点不存在</p>';
+        }
+    } catch (e) {
+        document.getElementById('attractionDetail').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderAttractionDetail(a) {
+    const container = document.getElementById('attractionDetail');
+    loadGalleryHtml('attractions', attractionId).then(galleryHtml => {
+        container.innerHTML = `
+            <div class="detail-header">
+                <div class="detail-img">
+                    <img src="${a.image_url || ''}" alt="${a.attraction_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22600%22 height=%22400%22><rect fill=%22%23e8f5e9%22 width=%22600%22 height=%22400%22/><text fill=%22%232e7d32%22 font-size=%2224%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${a.attraction_name}</text></svg>'" onclick="openLightbox(this.src)" style="cursor:pointer">
+                </div>
+                <div class="detail-info">
+                    <span class="detail-category">${a.category || '景点'}</span>
+                    <h1>${escapeHtml(a.attraction_name)}</h1>
+                    <div class="detail-meta">
+                        <span><i class="fas fa-map-marker-alt"></i> ${a.province || ''}${a.city}</span>
+                        ${a.rating ? `<span><i class="fas fa-star" style="color:#f59e0b"></i> ${a.rating}分</span>` : ''}
+                        ${a.route_count > 0 ? `<span><i class="fas fa-route"></i> ${a.route_count}条线路途经</span>` : ''}
+                    </div>
+                    <div class="detail-price-box">
+                        ${a.ticket_price > 0 ?
+                            `<span class="detail-price">¥${a.ticket_price}</span><span class="detail-price-unit">/门票</span>` :
+                            `<span class="detail-price" style="color:#2e7d32">免费开放</span>`
+                        }
+                    </div>
+                    ${a.address ? `<div class="detail-desc"><i class="fas fa-location-dot"></i> ${escapeHtml(a.address)}</div>` : ''}
+                    ${a.open_time ? `<div class="detail-desc"><i class="fas fa-clock"></i> 开放时间：${escapeHtml(a.open_time)}</div>` : ''}
+                </div>
+            </div>
+
+            ${a.description ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-info-circle"></i> 景点介绍</h2>
+                <div class="itinerary-content">${escapeHtml(a.description)}</div>
+            </div>` : ''}
+
+            ${galleryHtml}
+
+            ${a.related_routes && a.related_routes.length > 0 ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-route"></i> 包含此景点的线路</h2>
+                <div class="route-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px;">
+                    ${a.related_routes.map(r => `
+                        <a href="/routes/${r.route_id}" class="hotel-card" style="text-decoration:none;color:inherit;">
+                            <div class="hotel-card-img">
+                                <img src="${r.image_url || ''}" alt="${r.route_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22250%22><rect fill=%22%23e3f2fd%22 width=%22400%22 height=%22250%22/><text fill=%22%231565c0%22 font-size=%2218%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${r.route_name}</text></svg>'">
+                            </div>
+                            <div class="hotel-card-body">
+                                <h3 style="font-size:1rem;">${escapeHtml(r.route_name)}</h3>
+                                <p><i class="fas fa-map-marker-alt"></i> ${escapeHtml(r.destination)} | ${r.days}天</p>
+                                <div class="hotel-meta">
+                                    <span class="hotel-price">¥${r.discount_price || r.price}<small>/人起</small></span>
+                                </div>
+                            </div>
+                        </a>
+                    `).join('')}
+                </div>
+            </div>` : ''}
+        `;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', loadAttractionDetail);
+</script>
+{% endblock %}

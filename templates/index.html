@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+
+{% block title %}畅游天下 - 首页{% endblock %}
+
+{% block content %}
+<!-- Hero 区域 -->
+<section class="hero">
+    <div class="hero-overlay"></div>
+    <div class="hero-content">
+        <h1 class="hero-title">探索世界，畅游天下</h1>
+        <p class="hero-subtitle">精选全球旅游线路，让每一次旅行都成为难忘回忆</p>
+        <div class="hero-search">
+            <input type="text" id="heroSearch" placeholder="搜索目的地、线路名称..." class="hero-search-input">
+            <button onclick="searchRoutes()" class="hero-search-btn">
+                <i class="fas fa-search"></i> 搜索
+            </button>
+        </div>
+        <div class="hero-tags">
+            <span class="hero-tag" onclick="filterByCategory('国内游')">国内游</span>
+            <span class="hero-tag" onclick="filterByCategory('出境游')">出境游</span>
+            <span class="hero-tag" onclick="filterByCategory('周边游')">周边游</span>
+            <span class="hero-tag" onclick="filterByCategory('跟团游')">跟团游</span>
+        </div>
+    </div>
+</section>
+
+<!-- 热门线路 -->
+<section class="section">
+    <div class="container">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fas fa-fire"></i> 热门线路</h2>
+            <a href="/routes" class="section-more">查看全部 <i class="fas fa-arrow-right"></i></a>
+        </div>
+        <div class="route-grid" id="hotRoutes">
+            <!-- 动态渲染 -->
+        </div>
+    </div>
+</section>
+
+<!-- 热门景点 -->
+<section class="section section-alt">
+    <div class="container">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fas fa-mountain"></i> 热门景点</h2>
+            <a href="/attractions" class="section-more">查看全部 <i class="fas fa-arrow-right"></i></a>
+        </div>
+        <div class="attraction-grid" id="hotAttractions">
+            <!-- 动态渲染 -->
+        </div>
+    </div>
+</section>
+
+<!-- 特色服务 -->
+<section class="section">
+    <div class="container">
+        <div class="section-header">
+            <h2 class="section-title"><i class="fas fa-star"></i> 我们的优势</h2>
+        </div>
+        <div class="feature-grid">
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-shield-alt"></i></div>
+                <h3>安全保障</h3>
+                <p>全程保险覆盖，专业导游陪同，让您安心出行</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-hand-holding-usd"></i></div>
+                <h3>价格透明</h3>
+                <p>一价全含无隐形消费，让您明明白白消费</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-headset"></i></div>
+                <h3>贴心服务</h3>
+                <p>7×24小时客服在线，随时为您解答疑问</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon"><i class="fas fa-route"></i></div>
+                <h3>精选线路</h3>
+                <p>专业团队精心策划，每条线路都经过实地考察</p>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 加载热门线路
+async function loadHotRoutes() {
+    try {
+        const res = await fetch('/api/routes?page=1&page_size=6');
+        const data = await res.json();
+        if (data.code === 200) {
+            renderHotRoutes(data.data.list);
+        }
+    } catch (e) {
+        console.error('加载热门线路失败', e);
+    }
+}
+
+function renderHotRoutes(routes) {
+    const container = document.getElementById('hotRoutes');
+    if (!routes || routes.length === 0) {
+        container.innerHTML = '<p class="empty-text">暂无线路数据</p>';
+        return;
+    }
+    container.innerHTML = routes.map(route => `
+        <div class="route-card" onclick="location.href='/routes/${route.route_id}'">
+            <div class="route-card-img">
+                <img src="${route.image_url || '/static/images/route-default.jpg'}" alt="${route.route_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22250%22><rect fill=%22%23e3f2fd%22 width=%22400%22 height=%22250%22/><text fill=%22%231976d2%22 font-size=%2220%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${route.destination}</text></svg>'">
+                ${route.discount_price ? '<span class="route-badge">特惠</span>' : ''}
+            </div>
+            <div class="route-card-body">
+                <h3 class="route-card-title">${route.route_name}</h3>
+                <div class="route-card-info">
+                    <span><i class="fas fa-map-marker-alt"></i> ${route.destination}</span>
+                    <span><i class="fas fa-calendar"></i> ${route.days}天</span>
+                </div>
+                <div class="route-card-rating">
+                    ${route.avg_rating ? `<span class="rating-stars">${getStars(route.avg_rating)}</span><span class="rating-num">${route.avg_rating}</span>` : '<span class="no-rating">暂无评分</span>'}
+                </div>
+                <div class="route-card-price">
+                    ${route.discount_price ? 
+                        `<span class="price-current">¥${route.discount_price}</span><span class="price-original">¥${route.price}</span>` :
+                        `<span class="price-current">¥${route.price}</span>`
+                    }
+                    <span class="price-unit">/人起</span>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+// 加载热门景点
+async function loadHotAttractions() {
+    try {
+        const res = await fetch('/api/attractions?page=1&page_size=8');
+        const data = await res.json();
+        if (data.code === 200) {
+            renderHotAttractions(data.data.list);
+        }
+    } catch (e) {
+        console.error('加载热门景点失败', e);
+    }
+}
+
+function renderHotAttractions(attractions) {
+    const container = document.getElementById('hotAttractions');
+    if (!attractions || attractions.length === 0) {
+        container.innerHTML = '<p class="empty-text">暂无景点数据</p>';
+        return;
+    }
+    container.innerHTML = attractions.map(a => `
+        <a href="/attractions/${a.attraction_id}" class="attraction-card" style="text-decoration:none;color:inherit;">
+            <div class="attraction-card-img">
+                <img src="${a.image_url || ''}" alt="${a.attraction_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22200%22><rect fill=%22%23e8f5e9%22 width=%22300%22 height=%22200%22/><text fill=%22%233880e3%22 font-size=%2218%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${a.attraction_name}</text></svg>'">
+            </div>
+            <div class="attraction-card-body">
+                <h3>${a.attraction_name}</h3>
+                <p class="attraction-city"><i class="fas fa-map-marker-alt"></i> ${a.city}</p>
+                <div class="attraction-meta">
+                    <span class="attraction-price">${a.ticket_price > 0 ? '¥' + a.ticket_price : '免费'}</span>
+                    <span class="attraction-rating"><i class="fas fa-star"></i> ${a.rating || '暂无'}</span>
+                </div>
+            </div>
+        </a>
+    `).join('');
+}
+
+function searchRoutes() {
+    const keyword = document.getElementById('heroSearch').value.trim();
+    window.location.href = '/routes?keyword=' + encodeURIComponent(keyword);
+}
+
+function filterByCategory(category) {
+    window.location.href = '/routes?category=' + encodeURIComponent(category);
+}
+
+// 初始化
+document.addEventListener('DOMContentLoaded', () => {
+    loadHotRoutes();
+    loadHotAttractions();
+});
+</script>
+{% endblock %}

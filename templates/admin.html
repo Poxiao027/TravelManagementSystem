@@ -1,0 +1,1252 @@
+{% extends "base.html" %}
+
+{% block title %}管理后台 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="admin-page">
+    <div class="container">
+        <h1 class="admin-title"><i class="fas fa-cog"></i> 管理后台</h1>
+
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card stat-blue">
+                <div class="stat-icon"><i class="fas fa-users"></i></div>
+                <div class="stat-info"><span class="stat-num" id="statUsers">-</span><span class="stat-label">注册用户</span></div>
+            </div>
+            <div class="stat-card stat-green">
+                <div class="stat-icon"><i class="fas fa-route"></i></div>
+                <div class="stat-info"><span class="stat-num" id="statRoutes">-</span><span class="stat-label">旅游线路</span></div>
+            </div>
+            <div class="stat-card stat-orange">
+                <div class="stat-icon"><i class="fas fa-receipt"></i></div>
+                <div class="stat-info"><span class="stat-num" id="statOrders">-</span><span class="stat-label">总订单数</span></div>
+            </div>
+            <div class="stat-card stat-red">
+                <div class="stat-icon"><i class="fas fa-yen-sign"></i></div>
+                <div class="stat-info"><span class="stat-num" id="statSales">-</span><span class="stat-label">总销售额</span></div>
+            </div>
+            <div class="stat-card stat-purple">
+                <div class="stat-icon"><i class="fas fa-mountain"></i></div>
+                <div class="stat-info"><span class="stat-num" id="statAttractions">-</span><span class="stat-label">景点数量</span></div>
+            </div>
+            <div class="stat-card stat-teal">
+                <div class="stat-icon"><i class="fas fa-hotel"></i></div>
+                <div class="stat-info"><span class="stat-num" id="statHotels">-</span><span class="stat-label">合作酒店</span></div>
+            </div>
+        </div>
+
+        <div class="admin-tabs">
+            <button class="admin-tab active" onclick="switchTab('routes')">线路管理</button>
+            <button class="admin-tab" onclick="switchTab('attractions')">景点管理</button>
+            <button class="admin-tab" onclick="switchTab('hotels')">酒店管理</button>
+            <button class="admin-tab" onclick="switchTab('guides')">导游管理</button>
+            <button class="admin-tab" onclick="switchTab('rooms')">房型管理</button>
+            <button class="admin-tab" onclick="switchTab('orders')">订单管理</button>
+            <button class="admin-tab" onclick="switchTab('users')">用户管理</button>
+            <button class="admin-tab" onclick="switchTab('groups')">团次管理</button>
+            <button class="admin-tab" onclick="switchTab('reviews')">评价管理</button>
+            <button class="admin-tab" onclick="switchTab('revenue')">营收管理</button>
+        </div>
+
+        <div class="admin-content" id="adminContent">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentTab = 'routes';
+let adminPage = 1;
+
+function coverUploadHtml(refType, refId, currentUrl) {
+    return `
+        <div class="form-group">
+            <label>封面图片</label>
+            <div class="cover-upload-area">
+                <img id="coverPreview" src="${currentUrl || ''}" class="cover-preview" onerror="this.style.display='none'" style="${currentUrl ? '' : 'display:none'}">
+                <div class="cover-upload-btn" onclick="document.getElementById('coverFileInput').click()">
+                    <i class="fas fa-camera"></i> 点击上传封面
+                </div>
+                <input type="file" id="coverFileInput" accept="image/*" style="display:none" onchange="uploadCover('${refType}', ${refId})">
+            </div>
+        </div>
+    `;
+}
+
+async function uploadCover(refType, refId) {
+    const input = document.getElementById('coverFileInput');
+    if (!input.files || !input.files[0]) return;
+    const formData = new FormData();
+    formData.append('file', input.files[0]);
+    formData.append('ref_type', refType);
+    formData.append('ref_id', refId);
+    try {
+        const res = await fetch('/api/upload/cover', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (data.code === 200) {
+            const preview = document.getElementById('coverPreview');
+            preview.src = data.data.url;
+            preview.style.display = 'block';
+            showToast('封面更新成功', 'success');
+        } else {
+            showToast(data.msg, 'error');
+        }
+    } catch (e) { showToast('上传失败', 'error'); }
+}
+
+function galleryUploadHtml(refType, refId) {
+    return `
+        <div class="form-group" style="margin-top:16px">
+            <label>图片画廊 <small>(点击添加更多图片供顾客浏览)</small></label>
+            <div id="galleryGrid" class="gallery-grid"></div>
+            <div class="gallery-upload-btn" onclick="document.getElementById('galleryFileInput').click()">
+                <i class="fas fa-plus-circle"></i> 添加图片
+            </div>
+            <input type="file" id="galleryFileInput" accept="image/*" multiple style="display:none" onchange="uploadGalleryImages('${refType}', ${refId})">
+        </div>
+    `;
+}
+
+async function loadGalleryImages(refType, refId) {
+    try {
+        const res = await fetch(`/api/images/${refType}/${refId}`);
+        const data = await res.json();
+        if (data.code === 200) {
+            const grid = document.getElementById('galleryGrid');
+            if (!grid) return;
+            if (data.data.length === 0) {
+                grid.innerHTML = '<p style="color:#999;font-size:13px;">暂无画廊图片</p>';
+                return;
+            }
+            grid.innerHTML = data.data.map(img => `
+                <div class="gallery-item">
+                    <img src="${img.image_url}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%22120%22><rect fill=%22%23eee%22 width=%22120%22 height=%22120%22/><text fill=%22%23999%22 font-size=%2212%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>图片</text></svg>'">
+                    <button class="gallery-delete-btn" onclick="deleteGalleryImage(${img.image_id}, '${refType}', ${refId})"><i class="fas fa-times"></i></button>
+                </div>
+            `).join('');
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function uploadGalleryImages(refType, refId) {
+    const input = document.getElementById('galleryFileInput');
+    if (!input.files || input.files.length === 0) return;
+    for (let i = 0; i < input.files.length; i++) {
+        const formData = new FormData();
+        formData.append('file', input.files[i]);
+        formData.append('ref_type', refType);
+        formData.append('ref_id', refId);
+        formData.append('image_type', 'GALLERY');
+        try {
+            await fetch('/api/upload', { method: 'POST', body: formData });
+        } catch (e) { console.error(e); }
+    }
+    showToast('图片上传完成', 'success');
+    loadGalleryImages(refType, refId);
+}
+
+async function deleteGalleryImage(imageId, refType, refId) {
+    if (!confirm('确定删除此图片？')) return;
+    try {
+        const res = await fetch(`/api/images/${imageId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.code === 200) { showToast('删除成功', 'success'); loadGalleryImages(refType, refId); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+async function loadStats() {
+    try {
+        const res = await fetch('/api/admin/stats');
+        const data = await res.json();
+        if (data.code === 200) {
+            document.getElementById('statUsers').textContent = data.data.user_count;
+            document.getElementById('statRoutes').textContent = data.data.route_count;
+            document.getElementById('statOrders').textContent = data.data.order_count;
+            document.getElementById('statSales').textContent = '¥' + data.data.total_sales.toLocaleString();
+            document.getElementById('statAttractions').textContent = data.data.attraction_count;
+            document.getElementById('statHotels').textContent = data.data.hotel_count;
+        }
+    } catch (e) { console.error(e); }
+}
+
+function switchTab(tab) {
+    currentTab = tab;
+    adminPage = 1;
+    document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+    event.target.classList.add('active');
+    loadTabContent();
+}
+
+async function loadTabContent() {
+    const container = document.getElementById('adminContent');
+    container.innerHTML = '<div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>';
+    switch (currentTab) {
+        case 'routes': await loadAdminRoutes(); break;
+        case 'attractions': await loadAdminAttractions(); break;
+        case 'hotels': await loadAdminHotels(); break;
+        case 'guides': await loadAdminGuides(); break;
+        case 'rooms': await loadAdminRooms(); break;
+        case 'orders': await loadAdminOrders(); break;
+        case 'users': await loadAdminUsers(); break;
+        case 'groups': await loadAdminGroups(); break;
+        case 'reviews': await loadAdminReviews(); break;
+        case 'revenue': await loadAdminRevenue(); break;
+    }
+}
+
+function renderAdminPagination(pageData, loadFn) {
+    const { page, total_pages } = pageData;
+    if (total_pages <= 1) return '';
+    let html = '<div class="pagination">';
+    if (page > 1) html += `<button class="page-btn" onclick="${loadFn}(${page - 1})"><i class="fas fa-chevron-left"></i></button>`;
+    for (let i = 1; i <= total_pages; i++) {
+        if (i === page) html += `<button class="page-btn active">${i}</button>`;
+        else if (Math.abs(i - page) <= 2 || i === 1 || i === total_pages) html += `<button class="page-btn" onclick="${loadFn}(${i})">${i}</button>`;
+        else if (Math.abs(i - page) === 3) html += '<span class="page-ellipsis">...</span>';
+    }
+    if (page < total_pages) html += `<button class="page-btn" onclick="${loadFn}(${page + 1})"><i class="fas fa-chevron-right"></i></button>`;
+    html += '</div>';
+    return html;
+}
+
+// ===== 线路管理 =====
+let adminSearchKeyword = '';
+async function loadAdminRoutes(page) {
+    if (page) adminPage = page;
+    try {
+        let url = `/api/admin/routes?page=${adminPage}&page_size=10`;
+        if (adminSearchKeyword) url += `&keyword=${encodeURIComponent(adminSearchKeyword)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.code === 200) {
+            const d = data.data;
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar">
+                    <h3>线路管理</h3>
+                    <div class="admin-search">
+                        <input type="text" id="routeSearch" placeholder="搜索线路名称..." value="${escapeHtml(adminSearchKeyword)}" onkeyup="if(event.key==='Enter'){adminSearchKeyword=this.value;adminPage=1;loadAdminRoutes();}">
+                        <button class="btn btn-sm btn-primary" onclick="adminSearchKeyword=document.getElementById('routeSearch').value;adminPage=1;loadAdminRoutes();"><i class="fas fa-search"></i></button>
+                        <button class="btn btn-primary" onclick="showAddRouteForm()"><i class="fas fa-plus"></i> 添加线路</button>
+                    </div>
+                </div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>线路名称</th><th>分类</th><th>目的地</th><th>天数</th><th>价格</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>${d.list.map(r => `<tr>
+                        <td>${r.route_id}</td><td>${r.route_name}</td><td>${r.category || '-'}</td>
+                        <td>${r.destination}</td><td>${r.days}天</td>
+                        <td>¥${r.discount_price || r.price}</td>
+                        <td><span class="badge ${r.status == 1 ? 'badge-success' : 'badge-danger'}">${r.status == 1 ? '上架' : '下架'}</span></td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" onclick="editRoute(${r.route_id})"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteRoute(${r.route_id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table></div>
+                ${renderAdminPagination(d, 'loadAdminRoutes')}`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+function showAddRouteForm() {
+    showModal(`
+        <h3>添加线路</h3>
+        <form id="addRouteForm">
+            <div class="form-group"><label>线路名称</label><input type="text" id="rName" required></div>
+            <div class="form-row">
+                <div class="form-group"><label>分类</label><input type="text" id="rCategory" placeholder="如：国内游"></div>
+                <div class="form-group"><label>出发城市</label><input type="text" id="rDeparture" required></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>目的地</label><input type="text" id="rDest" required></div>
+                <div class="form-group"><label>天数</label><input type="number" id="rDays" min="1" required></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>价格</label><input type="number" id="rPrice" step="0.01" required></div>
+                <div class="form-group"><label>优惠价</label><input type="number" id="rDiscount" step="0.01"></div>
+            </div>
+            <div class="form-group"><label>描述</label><textarea id="rDesc" rows="3"></textarea></div>
+            <div class="form-group"><label>行程安排</label><textarea id="rItinerary" rows="3"></textarea></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
+    `);
+    document.getElementById('addRouteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            route_name: document.getElementById('rName').value,
+            category: document.getElementById('rCategory').value,
+            departure_city: document.getElementById('rDeparture').value,
+            destination: document.getElementById('rDest').value,
+            days: parseInt(document.getElementById('rDays').value),
+            price: parseFloat(document.getElementById('rPrice').value),
+            discount_price: document.getElementById('rDiscount').value ? parseFloat(document.getElementById('rDiscount').value) : null,
+            description: document.getElementById('rDesc').value,
+            itinerary: document.getElementById('rItinerary').value
+        };
+        try {
+            const res = await fetch('/api/admin/routes', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.code === 200) { hideModal(); showToast('添加成功', 'success'); loadAdminRoutes(); }
+            else showToast(data.msg, 'error');
+        } catch (e) { showToast('操作失败', 'error'); }
+    });
+}
+
+async function deleteRoute(id) {
+    if (!confirm('确定要下架此线路吗？')) return;
+    try {
+        const res = await fetch(`/api/admin/routes/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.code === 200) { showToast('下架成功', 'success'); loadAdminRoutes(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+async function editRoute(id) {
+    try {
+        const res = await fetch(`/api/routes/${id}`);
+        const data = await res.json();
+        if (data.code !== 200) return;
+        const r = data.data;
+        showModal(`
+            <h3>编辑线路</h3>
+            <form id="editRouteForm">
+                ${coverUploadHtml('routes', id, r.image_url)}
+                <div class="form-group"><label>线路名称</label><input type="text" id="rName" value="${r.route_name}" required></div>
+                <div class="form-row">
+                    <div class="form-group"><label>分类</label><input type="text" id="rCategory" value="${r.category || ''}"></div>
+                    <div class="form-group"><label>出发城市</label><input type="text" id="rDeparture" value="${r.departure_city}" required></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>目的地</label><input type="text" id="rDest" value="${r.destination}" required></div>
+                    <div class="form-group"><label>天数</label><input type="number" id="rDays" value="${r.days}" min="1" required></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>价格</label><input type="number" id="rPrice" value="${r.price}" step="0.01" required></div>
+                    <div class="form-group"><label>优惠价</label><input type="number" id="rDiscount" value="${r.discount_price || ''}" step="0.01"></div>
+                </div>
+                <div class="form-group"><label>状态</label><select id="rStatus"><option value="1" ${r.status==1?'selected':''}>上架</option><option value="0" ${r.status==0?'selected':''}>下架</option></select></div>
+                <div class="form-group"><label>描述</label><textarea id="rDesc" rows="3">${r.description || ''}</textarea></div>
+                ${galleryUploadHtml('routes', id)}
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        `);
+        loadGalleryImages('routes', id);
+        document.getElementById('editRouteForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const body = {
+                route_name: document.getElementById('rName').value,
+                category: document.getElementById('rCategory').value,
+                departure_city: document.getElementById('rDeparture').value,
+                destination: document.getElementById('rDest').value,
+                days: parseInt(document.getElementById('rDays').value),
+                price: parseFloat(document.getElementById('rPrice').value),
+                discount_price: document.getElementById('rDiscount').value ? parseFloat(document.getElementById('rDiscount').value) : null,
+                description: document.getElementById('rDesc').value,
+                status: parseInt(document.getElementById('rStatus').value)
+            };
+            try {
+                const res = await fetch(`/api/admin/routes/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+                const data = await res.json();
+                if (data.code === 200) { hideModal(); showToast('更新成功', 'success'); loadAdminRoutes(); }
+                else showToast(data.msg, 'error');
+            } catch (e) { showToast('操作失败', 'error'); }
+        });
+    } catch (e) { showToast('加载失败', 'error'); }
+}
+
+// ===== 景点管理 =====
+async function loadAdminAttractions(page) {
+    if (page) adminPage = page;
+    try {
+        const res = await fetch(`/api/admin/attractions?page=${adminPage}&page_size=10`);
+        const data = await res.json();
+        if (data.code === 200) {
+            const d = data.data;
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar"><h3>景点管理</h3><button class="btn btn-primary" onclick="showAddAttractionForm()"><i class="fas fa-plus"></i> 添加景点</button></div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>名称</th><th>城市</th><th>类别</th><th>门票</th><th>评分</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>${d.list.map(a => `<tr>
+                        <td>${a.attraction_id}</td><td>${a.attraction_name}</td><td>${a.city}</td>
+                        <td>${a.category || '-'}</td><td>${a.ticket_price > 0 ? '¥'+a.ticket_price : '免费'}</td>
+                        <td>${a.rating || '-'}</td>
+                        <td><span class="badge ${a.status == 1 ? 'badge-success' : 'badge-danger'}">${a.status == 1 ? '上架' : '下架'}</span></td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" onclick="editAttraction(${a.attraction_id})"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteAttraction(${a.attraction_id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table></div>
+                ${renderAdminPagination(d, 'loadAdminAttractions')}`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+function showAddAttractionForm() {
+    showModal(`
+        <h3>添加景点</h3>
+        <form id="addAttractionForm">
+            <div class="form-group"><label>景点名称</label><input type="text" id="aName" required></div>
+            <div class="form-row">
+                <div class="form-group"><label>城市</label><input type="text" id="aCity" required></div>
+                <div class="form-group"><label>省份</label><input type="text" id="aProvince"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>类别</label><input type="text" id="aCategory"></div>
+                <div class="form-group"><label>门票价格</label><input type="number" id="aPrice" step="0.01" value="0"></div>
+            </div>
+            <div class="form-group"><label>开放时间</label><input type="text" id="aOpenTime"></div>
+            <div class="form-group"><label>地址</label><input type="text" id="aAddress"></div>
+            <div class="form-group"><label>描述</label><textarea id="aDesc" rows="3"></textarea></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
+    `);
+    document.getElementById('addAttractionForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            attraction_name: document.getElementById('aName').value,
+            city: document.getElementById('aCity').value,
+            province: document.getElementById('aProvince').value,
+            category: document.getElementById('aCategory').value,
+            ticket_price: parseFloat(document.getElementById('aPrice').value) || 0,
+            open_time: document.getElementById('aOpenTime').value,
+            address: document.getElementById('aAddress').value,
+            description: document.getElementById('aDesc').value
+        };
+        try {
+            const res = await fetch('/api/admin/attractions', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.code === 200) { hideModal(); showToast('添加成功', 'success'); loadAdminAttractions(); }
+            else showToast(data.msg, 'error');
+        } catch (e) { showToast('操作失败', 'error'); }
+    });
+}
+
+async function editAttraction(id) {
+    try {
+        const res = await fetch(`/api/admin/attractions?page=1&page_size=100`);
+        const data = await res.json();
+        if (data.code !== 200) return;
+        const a = data.data.list.find(x => x.attraction_id === id);
+        if (!a) return;
+        showModal(`
+            <h3>编辑景点</h3>
+            <form id="editAttractionForm">
+                ${coverUploadHtml('attractions', id, a.image_url)}
+                <div class="form-group"><label>景点名称</label><input type="text" id="aName" value="${a.attraction_name}" required></div>
+                <div class="form-row">
+                    <div class="form-group"><label>城市</label><input type="text" id="aCity" value="${a.city || ''}" required></div>
+                    <div class="form-group"><label>省份</label><input type="text" id="aProvince" value="${a.province || ''}"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>类别</label><input type="text" id="aCategory" value="${a.category || ''}"></div>
+                    <div class="form-group"><label>门票价格</label><input type="number" id="aPrice" step="0.01" value="${a.ticket_price || 0}"></div>
+                </div>
+                <div class="form-group"><label>状态</label><select id="aStatus"><option value="1" ${a.status==1?'selected':''}>上架</option><option value="0" ${a.status==0?'selected':''}>下架</option></select></div>
+                ${galleryUploadHtml('attractions', id)}
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        `);
+        loadGalleryImages('attractions', id);
+        document.getElementById('editAttractionForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const body = {
+                attraction_name: document.getElementById('aName').value,
+                city: document.getElementById('aCity').value,
+                province: document.getElementById('aProvince').value,
+                category: document.getElementById('aCategory').value,
+                ticket_price: parseFloat(document.getElementById('aPrice').value) || 0,
+                status: parseInt(document.getElementById('aStatus').value)
+            };
+            try {
+                const res = await fetch(`/api/admin/attractions/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+                const data = await res.json();
+                if (data.code === 200) { hideModal(); showToast('更新成功', 'success'); loadAdminAttractions(); }
+                else showToast(data.msg, 'error');
+            } catch (e) { showToast('操作失败', 'error'); }
+        });
+    } catch (e) { showToast('加载失败', 'error'); }
+}
+
+async function deleteAttraction(id) {
+    if (!confirm('确定要下架此景点吗？')) return;
+    try {
+        const res = await fetch(`/api/admin/attractions/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.code === 200) { showToast('下架成功', 'success'); loadAdminAttractions(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 酒店管理 =====
+async function loadAdminHotels(page) {
+    if (page) adminPage = page;
+    try {
+        const res = await fetch(`/api/admin/hotels?page=${adminPage}&page_size=10`);
+        const data = await res.json();
+        if (data.code === 200) {
+            const d = data.data;
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar"><h3>酒店管理</h3><button class="btn btn-primary" onclick="showAddHotelForm()"><i class="fas fa-plus"></i> 添加酒店</button></div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>名称</th><th>城市</th><th>星级</th><th>电话</th><th>评分</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>${d.list.map(h => `<tr>
+                        <td>${h.hotel_id}</td><td>${h.hotel_name}</td><td>${h.city}</td>
+                        <td>${'★'.repeat(h.star_level || 0)}</td><td>${h.phone || '-'}</td><td>${h.rating || '-'}</td>
+                        <td><span class="badge ${h.status == 1 ? 'badge-success' : 'badge-danger'}">${h.status == 1 ? '上架' : '下架'}</span></td>
+                        <td>
+                            <button class="btn btn-sm btn-warning" onclick="editHotel(${h.hotel_id})"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-sm btn-danger" onclick="deleteHotel(${h.hotel_id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table></div>
+                ${renderAdminPagination(d, 'loadAdminHotels')}`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+function showAddHotelForm() {
+    showModal(`
+        <h3>添加酒店</h3>
+        <form id="addHotelForm">
+            <div class="form-group"><label>酒店名称</label><input type="text" id="hName" required></div>
+            <div class="form-row">
+                <div class="form-group"><label>城市</label><input type="text" id="hCity" required></div>
+                <div class="form-group"><label>星级</label><select id="hStar"><option value="3">三星</option><option value="4">四星</option><option value="5">五星</option></select></div>
+            </div>
+            <div class="form-group"><label>地址</label><input type="text" id="hAddress"></div>
+            <div class="form-group"><label>电话</label><input type="text" id="hPhone"></div>
+            <div class="form-group"><label>描述</label><textarea id="hDesc" rows="3"></textarea></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
+    `);
+    document.getElementById('addHotelForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            hotel_name: document.getElementById('hName').value,
+            city: document.getElementById('hCity').value,
+            star_level: parseInt(document.getElementById('hStar').value),
+            address: document.getElementById('hAddress').value,
+            phone: document.getElementById('hPhone').value,
+            description: document.getElementById('hDesc').value
+        };
+        try {
+            const res = await fetch('/api/admin/hotels', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.code === 200) { hideModal(); showToast('添加成功', 'success'); loadAdminHotels(); }
+            else showToast(data.msg, 'error');
+        } catch (e) { showToast('操作失败', 'error'); }
+    });
+}
+
+async function editHotel(id) {
+    try {
+        const res = await fetch(`/api/hotels/${id}`);
+        const data = await res.json();
+        if (data.code !== 200) return;
+        const h = data.data;
+        showModal(`
+            <h3>编辑酒店</h3>
+            <form id="editHotelForm">
+                ${coverUploadHtml('hotels', id, h.image_url)}
+                <div class="form-group"><label>酒店名称</label><input type="text" id="hName" value="${h.hotel_name}" required></div>
+                <div class="form-row">
+                    <div class="form-group"><label>城市</label><input type="text" id="hCity" value="${h.city}" required></div>
+                    <div class="form-group"><label>星级</label><select id="hStar"><option value="3" ${h.star_level==3?'selected':''}>三星</option><option value="4" ${h.star_level==4?'selected':''}>四星</option><option value="5" ${h.star_level==5?'selected':''}>五星</option></select></div>
+                </div>
+                <div class="form-group"><label>地址</label><input type="text" id="hAddress" value="${h.address || ''}"></div>
+                <div class="form-group"><label>电话</label><input type="text" id="hPhone" value="${h.phone || ''}"></div>
+                <div class="form-group"><label>状态</label><select id="hStatus"><option value="1" ${h.status==1?'selected':''}>上架</option><option value="0" ${h.status==0?'selected':''}>下架</option></select></div>
+                ${galleryUploadHtml('hotels', id)}
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        `);
+        loadGalleryImages('hotels', id);
+        document.getElementById('editHotelForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const body = {
+                hotel_name: document.getElementById('hName').value,
+                city: document.getElementById('hCity').value,
+                star_level: parseInt(document.getElementById('hStar').value),
+                address: document.getElementById('hAddress').value,
+                phone: document.getElementById('hPhone').value,
+                status: parseInt(document.getElementById('hStatus').value)
+            };
+            try {
+                const res = await fetch(`/api/admin/hotels/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+                const data = await res.json();
+                if (data.code === 200) { hideModal(); showToast('更新成功', 'success'); loadAdminHotels(); }
+                else showToast(data.msg, 'error');
+            } catch (e) { showToast('操作失败', 'error'); }
+        });
+    } catch (e) { showToast('加载失败', 'error'); }
+}
+
+async function deleteHotel(id) {
+    if (!confirm('确定要下架此酒店吗？')) return;
+    try {
+        const res = await fetch(`/api/admin/hotels/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.code === 200) { showToast('下架成功', 'success'); loadAdminHotels(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 房型管理 =====
+async function loadAdminRooms() {
+    try {
+        const res = await fetch('/api/admin/rooms');
+        const data = await res.json();
+        if (data.code === 200) {
+            const rooms = data.data;
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar"><h3>房型管理</h3><button class="btn btn-primary" onclick="showAddRoomForm()"><i class="fas fa-plus"></i> 添加房型</button></div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>酒店</th><th>房型名称</th><th>价格/晚</th><th>床型</th><th>面积</th><th>可住</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>${rooms.map(r => `<tr>
+                        <td>${r.room_type_id}</td><td>${r.hotel_name || '-'}</td><td>${r.room_name}</td>
+                        <td>¥${r.price}</td><td>${r.bed_type || '-'}</td><td>${r.area || '-'}</td>
+                        <td>${r.max_occupancy || 2}人</td>
+                        <td><span class="badge ${r.status == 1 ? 'badge-success' : 'badge-danger'}">${r.status == 1 ? '启用' : '停用'}</span></td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="deleteRoom(${r.room_type_id})"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table></div>`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+function showAddRoomForm() {
+    showModal(`
+        <h3>添加房型</h3>
+        <form id="addRoomForm">
+            <div class="form-group"><label>酒店ID</label><input type="number" id="rmHotelId" required></div>
+            <div class="form-group"><label>房型名称</label><input type="text" id="rmName" required></div>
+            <div class="form-row">
+                <div class="form-group"><label>价格/晚</label><input type="number" id="rmPrice" step="0.01" value="0"></div>
+                <div class="form-group"><label>床型</label><input type="text" id="rmBedType" placeholder="如：大床/双床"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>面积(m²)</label><input type="text" id="rmArea"></div>
+                <div class="form-group"><label>可住人数</label><input type="number" id="rmMax" value="2" min="1"></div>
+            </div>
+            <div class="form-group"><label>设施</label><input type="text" id="rmAmenities" placeholder="如：WiFi,空调,早餐"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
+    `);
+    document.getElementById('addRoomForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            hotel_id: parseInt(document.getElementById('rmHotelId').value),
+            room_name: document.getElementById('rmName').value,
+            price: parseFloat(document.getElementById('rmPrice').value) || 0,
+            bed_type: document.getElementById('rmBedType').value,
+            area: document.getElementById('rmArea').value,
+            max_occupancy: parseInt(document.getElementById('rmMax').value) || 2,
+            amenities: document.getElementById('rmAmenities').value
+        };
+        try {
+            const res = await fetch('/api/admin/rooms', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.code === 200) { hideModal(); showToast('添加成功', 'success'); loadAdminRooms(); }
+            else showToast(data.msg, 'error');
+        } catch (e) { showToast('操作失败', 'error'); }
+    });
+}
+
+async function deleteRoom(id) {
+    if (!confirm('确定要停用此房型吗？')) return;
+    try {
+        const res = await fetch(`/api/admin/rooms/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.code === 200) { showToast('停用成功', 'success'); loadAdminRooms(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 导游管理 =====
+async function loadAdminGuides() {
+    try {
+        const res = await fetch(`/api/admin/guides?page=${adminPage}&page_size=10`);
+        const data = await res.json();
+        if (data.code !== 200) { document.getElementById('adminContent').innerHTML = '<p class="empty-text">加载失败</p>'; return; }
+        const guides = data.data.items || [];
+        const total = data.data.total || 0;
+        const totalPages = Math.ceil(total / 10);
+        document.getElementById('adminContent').innerHTML = `
+            <div class="admin-header">
+                <h3>导游管理 <small>共${total}条</small></h3>
+                <button class="btn btn-primary" onclick="showGuideForm()"><i class="fas fa-plus"></i> 添加导游</button>
+            </div>
+            <div class="table-responsive">
+                <table class="admin-table">
+                    <thead><tr><th>ID</th><th>头像</th><th>姓名</th><th>性别</th><th>电话</th><th>专长</th><th>语言</th><th>经验</th><th>评分</th><th>带团</th><th>简介</th><th>状态</th><th>操作</th></tr></thead>
+                    <tbody>${guides.map(g => `<tr>
+                        <td>${g.guide_id}</td>
+                        <td><img src="${g.avatar_url||''}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2236%22 height=%2236%22><rect fill=%22%23e3f2fd%22 width=%2236%22 height=%2236%22/><text fill=%22%231565c0%22 font-size=%2214%22 x=%2250%25%22 y=%2255%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${(g.guide_name||'?').charAt(0)}</text></svg>'"></td>
+                        <td>${escapeHtml(g.guide_name)}</td>
+                        <td>${escapeHtml(g.gender||'')}</td>
+                        <td>${escapeHtml(g.phone||'')}</td>
+                        <td>${escapeHtml((g.specialty||'').substring(0,16))}</td>
+                        <td>${escapeHtml((g.language||'').substring(0,16))}</td>
+                        <td>${g.experience||0}年</td>
+                        <td>${g.rating||'-'}</td>
+                        <td>${g.total_groups||0}</td>
+                        <td title="${escapeHtml(g.introduction||'')}">${escapeHtml((g.introduction||'').substring(0,20))}${(g.introduction||'').length>20?'...':''}</td>
+                        <td>${g.status===1?'<span class="status-active">在职</span>':'<span class="status-inactive">离职</span>'}</td>
+                        <td>
+                            <button class="btn btn-sm" onclick="showGuideForm(${g.guide_id})"><i class="fas fa-edit"></i></button>
+                            <button class="btn btn-sm btn-danger" onclick="toggleGuideStatus(${g.guide_id},${g.status})"><i class="fas fa-${g.status===1?'ban':'check'}"></i></button>
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table>
+            </div>
+            ${renderAdminPagination({page: adminPage, total_pages: totalPages}, 'loadAdminGuides')}
+        `;
+    } catch (e) { showToast('加载失败', 'error'); }
+}
+
+function showGuideForm(id) {
+    const isEdit = !!id;
+    if (isEdit) {
+        fetch(`/api/guides/${id}`).then(r=>r.json()).then(data => {
+            if (data.code !== 200) { showToast('获取导游信息失败', 'error'); return; }
+            const g = data.data;
+            renderGuideForm(g);
+        });
+    } else {
+        renderGuideForm({});
+    }
+}
+
+function renderGuideForm(g) {
+    let guideAvatarUrl = g.avatar_url || '';
+    showModal(`
+        <h3>${g.guide_id ? '编辑' : '添加'}导游</h3>
+        <form id="guideForm">
+            <div class="form-group"><label>姓名 *</label><input type="text" id="gName" value="${escapeHtml(g.guide_name||'')}" required></div>
+            <div class="form-group"><label>性别</label><select id="gGender"><option value="">请选择</option><option value="男" ${g.gender==='男'?'selected':''}>男</option><option value="女" ${g.gender==='女'?'selected':''}>女</option></select></div>
+            <div class="form-group"><label>电话</label><input type="text" id="gPhone" value="${escapeHtml(g.phone||'')}"></div>
+            <div class="form-group"><label>证书编号</label><input type="text" id="gCertNo" value="${escapeHtml(g.cert_no||'')}"></div>
+            <div class="form-group"><label>专长 <small>多个用|分隔</small></label><input type="text" id="gSpecialty" value="${escapeHtml(g.specialty||'')}" placeholder="如：历史文化|自然风光"></div>
+            <div class="form-group"><label>语言 <small>多个用|分隔</small></label><input type="text" id="gLanguage" value="${escapeHtml(g.language||'')}" placeholder="如：中文|英语"></div>
+            <div class="form-group"><label>从业经验(年)</label><input type="number" id="gExperience" value="${g.experience||0}" min="0"></div>
+            <div class="form-group"><label>个人简介</label><textarea id="gIntroduction" rows="5" placeholder="详细介绍导游的从业经历、服务特色等...">${escapeHtml(g.introduction||'')}</textarea></div>
+            <div class="form-group">
+                <label>头像图片</label>
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <img id="gAvatarPreview" src="${guideAvatarUrl || ''}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid var(--gray-200);" onerror="this.style.display='none'">
+                    <div>
+                        <label class="btn btn-outline" style="cursor:pointer;"><i class="fas fa-upload"></i> 上传头像 <input type="file" id="gAvatarFile" accept="image/*" style="display:none" onchange="uploadGuideAvatar()"></label>
+                        <input type="hidden" id="gAvatar" value="${escapeHtml(guideAvatarUrl)}">
+                        <div style="font-size:12px;color:var(--gray-400);margin-top:4px;">支持 JPG/PNG，建议正方形图片</div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">保存</button>
+            </div>
+        </form>
+    `);
+    window.uploadGuideAvatar = async function() {
+        const input = document.getElementById('gAvatarFile');
+        if (!input.files || input.files.length === 0) return;
+        const formData = new FormData();
+        formData.append('file', input.files[0]);
+        formData.append('ref_type', 'guides');
+        formData.append('ref_id', g.guide_id || 0);
+        formData.append('image_type', 'AVATAR');
+        try {
+            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (data.code === 200) {
+                guideAvatarUrl = data.data.url;
+                document.getElementById('gAvatar').value = guideAvatarUrl;
+                const preview = document.getElementById('gAvatarPreview');
+                preview.src = guideAvatarUrl;
+                preview.style.display = '';
+                showToast('头像上传成功', 'success');
+            } else {
+                showToast(data.msg || '上传失败', 'error');
+            }
+        } catch (e) { showToast('上传失败', 'error'); }
+    };
+    document.getElementById('guideForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            guide_name: document.getElementById('gName').value.trim(),
+            gender: document.getElementById('gGender').value,
+            phone: document.getElementById('gPhone').value.trim(),
+            cert_no: document.getElementById('gCertNo').value.trim(),
+            specialty: document.getElementById('gSpecialty').value.trim(),
+            language: document.getElementById('gLanguage').value.trim(),
+            experience: parseInt(document.getElementById('gExperience').value) || 0,
+            introduction: document.getElementById('gIntroduction').value.trim(),
+            avatar_url: document.getElementById('gAvatar').value.trim()
+        };
+        if (!body.guide_name) { showToast('请输入姓名', 'error'); return; }
+        try {
+            const url = g.guide_id ? `/api/admin/guides/${g.guide_id}` : '/api/admin/guides';
+            const method = g.guide_id ? 'PUT' : 'POST';
+            const res = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.code === 200) { hideModal(); showToast('保存成功', 'success'); loadAdminGuides(); }
+            else showToast(data.msg, 'error');
+        } catch (e) { showToast('操作失败', 'error'); }
+    });
+}
+
+async function toggleGuideStatus(id, currentStatus) {
+    const newStatus = currentStatus === 1 ? 0 : 1;
+    const msg = newStatus === 1 ? '确定要恢复此导游吗？' : '确定要停用此导游吗？';
+    if (!confirm(msg)) return;
+    try {
+        const res = await fetch(`/api/admin/guides/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({status: newStatus}) });
+        const data = await res.json();
+        if (data.code === 200) { showToast('操作成功', 'success'); loadAdminGuides(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 订单管理 =====
+let orderSearchKeyword = '';
+let orderStatusFilter = '';
+async function loadAdminOrders(page) {
+    if (page) adminPage = page;
+    try {
+        let url = `/api/admin/orders?page=${adminPage}&page_size=10`;
+        if (orderSearchKeyword) url += `&keyword=${encodeURIComponent(orderSearchKeyword)}`;
+        if (orderStatusFilter) url += `&status=${orderStatusFilter}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.code === 200) {
+            const d = data.data;
+            const statusMap = {'PENDING':'待支付','PAID':'已支付','CONFIRMED':'已确认','CANCELLED':'已取消','COMPLETED':'已完成','REFUNDED':'已退款'};
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar">
+                    <h3>订单管理</h3>
+                    <div class="admin-search">
+                        <input type="text" id="orderSearch" placeholder="搜索订单号/用户名..." value="${escapeHtml(orderSearchKeyword)}" onkeyup="if(event.key==='Enter'){orderSearchKeyword=this.value;adminPage=1;loadAdminOrders();}">
+                        <select id="orderStatusSelect" onchange="orderStatusFilter=this.value;adminPage=1;loadAdminOrders();" style="padding:6px 10px;border-radius:var(--radius);border:1px solid #ddd;">
+                            <option value="">全部状态</option>
+                            <option value="PENDING" ${orderStatusFilter==='PENDING'?'selected':''}>待支付</option>
+                            <option value="PAID" ${orderStatusFilter==='PAID'?'selected':''}>已支付</option>
+                            <option value="CONFIRMED" ${orderStatusFilter==='CONFIRMED'?'selected':''}>已确认</option>
+                            <option value="COMPLETED" ${orderStatusFilter==='COMPLETED'?'selected':''}>已完成</option>
+                            <option value="CANCELLED" ${orderStatusFilter==='CANCELLED'?'selected':''}>已取消</option>
+                        </select>
+                        <button class="btn btn-sm btn-primary" onclick="orderSearchKeyword=document.getElementById('orderSearch').value;adminPage=1;loadAdminOrders();"><i class="fas fa-search"></i></button>
+                    </div>
+                </div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>订单号</th><th>用户</th><th>线路</th><th>人数</th><th>金额</th><th>状态</th><th>下单时间</th><th>操作</th></tr></thead>
+                    <tbody>${d.list.map(o => `<tr>
+                        <td>${o.order_no}</td><td>${o.real_name || o.username}</td><td>${o.route_name}</td>
+                        <td>${o.people_count}</td><td>¥${o.total_amount}</td>
+                        <td><span class="badge badge-${o.order_status.toLowerCase()}">${statusMap[o.order_status] || o.order_status}</span></td>
+                        <td>${formatDateTime(o.create_time)}</td>
+                        <td>
+                            ${o.order_status === 'PAID' ? `<button class="btn btn-sm btn-primary" onclick="confirmOrder(${o.order_id})">确认</button>` : ''}
+                            ${o.order_status === 'CONFIRMED' ? `<button class="btn btn-sm btn-success" onclick="completeOrder(${o.order_id})">完成</button>` : ''}
+                            ${o.order_status === 'PAID' || o.order_status === 'CONFIRMED' ? `<button class="btn btn-sm btn-warning" onclick="adminRefundOrder(${o.order_id})">退款</button>` : ''}
+                        </td>
+                    </tr>`).join('')}</tbody>
+                </table></div>
+                ${renderAdminPagination(d, 'loadAdminOrders')}`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function confirmOrder(id) {
+    try {
+        const res = await fetch(`/api/admin/orders/${id}/confirm`, {method:'POST'});
+        const data = await res.json();
+        if (data.code === 200) { showToast('确认成功', 'success'); loadAdminOrders(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+async function completeOrder(id) {
+    try {
+        const res = await fetch(`/api/admin/orders/${id}/complete`, {method:'POST'});
+        const data = await res.json();
+        if (data.code === 200) { showToast('操作成功', 'success'); loadAdminOrders(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+async function adminRefundOrder(id) {
+    if (!confirm('确定要为此订单退款吗？')) return;
+    try {
+        const res = await fetch(`/api/admin/orders/${id}/refund`, {method:'POST'});
+        const data = await res.json();
+        if (data.code === 200) { showToast('退款成功', 'success'); loadAdminOrders(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 用户管理 =====
+async function loadAdminUsers() {
+    try {
+        const res = await fetch('/api/admin/users');
+        const data = await res.json();
+        if (data.code === 200) {
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar"><h3>用户管理</h3></div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>用户名</th><th>姓名</th><th>手机</th><th>邮箱</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+                    <tbody>${data.data.map(u => `<tr>
+                        <td>${u.user_id}</td><td>${u.username}</td><td>${u.real_name || '-'}</td>
+                        <td>${u.phone || '-'}</td><td>${u.email || '-'}</td>
+                        <td><span class="badge ${u.role==='ADMIN'?'badge-primary':'badge-info'}">${u.role==='ADMIN'?'管理员':'客户'}</span></td>
+                        <td><span class="badge ${u.status==1?'badge-success':'badge-danger'}">${u.status==1?'启用':'禁用'}</span></td>
+                        <td>${formatDateTime(u.create_time)}</td>
+                        <td>${u.role!='ADMIN'?`<button class="btn btn-sm btn-warning" onclick="toggleUser(${u.user_id})"><i class="fas fa-toggle-on"></i></button>`:''}</td>
+                    </tr>`).join('')}</tbody>
+                </table></div>`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function toggleUser(id) {
+    try {
+        const res = await fetch(`/api/admin/users/${id}/toggle`, {method:'POST'});
+        const data = await res.json();
+        if (data.code === 200) { showToast('操作成功', 'success'); loadAdminUsers(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 团次管理 =====
+async function loadAdminGroups() {
+    try {
+        const res = await fetch('/api/admin/groups');
+        const data = await res.json();
+        if (data.code === 200) {
+            const statusMap = {'RECRUITING':'招募中','FULL':'已满','DEPARTED':'已出发','CANCELLED':'已取消'};
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar"><h3>团次管理</h3><button class="btn btn-primary" onclick="showAddGroupForm()"><i class="fas fa-plus"></i> 添加团次</button></div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>线路</th><th>出发日期</th><th>返回日期</th><th>报名/最大</th><th>导游</th><th>状态</th></tr></thead>
+                    <tbody>${data.data.map(g => `<tr>
+                        <td>${g.group_id}</td><td>${g.route_name}</td>
+                        <td>${formatDate(g.departure_date)}</td><td>${formatDate(g.return_date)}</td>
+                        <td>${g.current_people}/${g.max_people}</td>
+                        <td>${g.guide_name || '-'} ${g.guide_phone || ''}</td>
+                        <td><span class="badge badge-${g.status.toLowerCase()}">${statusMap[g.status] || g.status}</span></td>
+                    </tr>`).join('')}</tbody>
+                </table></div>`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+function showAddGroupForm() {
+    showModal(`
+        <h3>添加团次</h3>
+        <form id="addGroupForm">
+            <div class="form-group"><label>线路ID</label><input type="number" id="gRouteId" required></div>
+            <div class="form-row">
+                <div class="form-group"><label>出发日期</label><input type="date" id="gDeparture" required></div>
+                <div class="form-group"><label>返回日期</label><input type="date" id="gReturn" required></div>
+            </div>
+            <div class="form-group"><label>最大人数</label><input type="number" id="gMax" value="30" min="1"></div>
+            <div class="form-row">
+                <div class="form-group"><label>导游姓名</label><input type="text" id="gGuideName"></div>
+                <div class="form-group"><label>导游电话</label><input type="text" id="gGuidePhone"></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
+    `);
+    document.getElementById('addGroupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+            route_id: parseInt(document.getElementById('gRouteId').value),
+            departure_date: document.getElementById('gDeparture').value,
+            return_date: document.getElementById('gReturn').value,
+            max_people: parseInt(document.getElementById('gMax').value) || 30,
+            guide_name: document.getElementById('gGuideName').value,
+            guide_phone: document.getElementById('gGuidePhone').value
+        };
+        try {
+            const res = await fetch('/api/admin/groups', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+            const data = await res.json();
+            if (data.code === 200) { hideModal(); showToast('添加成功', 'success'); loadAdminGroups(); }
+            else showToast(data.msg, 'error');
+        } catch (e) { showToast('操作失败', 'error'); }
+    });
+}
+
+// ===== 评价管理 =====
+async function loadAdminReviews(page) {
+    if (page) adminPage = page;
+    try {
+        const res = await fetch(`/api/admin/reviews?page=${adminPage}&page_size=10`);
+        const data = await res.json();
+        if (data.code === 200) {
+            const d = data.data;
+            document.getElementById('adminContent').innerHTML = `
+                <div class="admin-toolbar"><h3>评价管理</h3></div>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>ID</th><th>用户</th><th>线路</th><th>评分</th><th>内容</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+                    <tbody>${d.list.map(r => `<tr>
+                        <td>${r.review_id}</td><td>${r.real_name || r.username}</td><td>${r.route_name}</td>
+                        <td>${getStars(r.rating)} ${r.rating}</td>
+                        <td title="${r.content}">${(r.content || '').substring(0, 30)}${(r.content || '').length > 30 ? '...' : ''}</td>
+                        <td><span class="badge ${r.status == 1 ? 'badge-success' : 'badge-danger'}">${r.status == 1 ? '显示' : '隐藏'}</span></td>
+                        <td>${formatDateTime(r.create_time)}</td>
+                        <td><button class="btn btn-sm btn-warning" onclick="toggleReview(${r.review_id})"><i class="fas fa-eye${r.status == 1 ? '-slash' : ''}"></i></button></td>
+                    </tr>`).join('')}</tbody>
+                </table></div>
+                ${renderAdminPagination(d, 'loadAdminReviews')}`;
+        }
+    } catch (e) { console.error(e); }
+}
+
+async function toggleReview(id) {
+    try {
+        const res = await fetch(`/api/admin/reviews/${id}/toggle`, {method:'POST'});
+        const data = await res.json();
+        if (data.code === 200) { showToast('操作成功', 'success'); loadAdminReviews(); }
+        else showToast(data.msg, 'error');
+    } catch (e) { showToast('操作失败', 'error'); }
+}
+
+// ===== 营收管理 =====
+async function loadAdminRevenue() {
+    const container = document.getElementById('adminContent');
+    container.innerHTML = '<div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>';
+    try {
+        const [overviewRes, monthlyRes, routeRes, statusRes] = await Promise.all([
+            fetch('/api/admin/revenue/overview').then(r => r.json()),
+            fetch('/api/admin/revenue/monthly').then(r => r.json()),
+            fetch('/api/admin/revenue/by-route').then(r => r.json()),
+            fetch('/api/admin/revenue/by-status').then(r => r.json())
+        ]);
+
+        if (overviewRes.code !== 200) { container.innerHTML = '<p class="empty-text">加载失败</p>'; return; }
+
+        const ov = overviewRes.data;
+        const monthly = monthlyRes.code === 200 ? monthlyRes.data : [];
+        const routes = routeRes.code === 200 ? routeRes.data : [];
+        const statuses = statusRes.code === 200 ? statusRes.data : [];
+
+        const statusMap = {'PENDING':'待支付','PAID':'已支付','CONFIRMED':'已确认','CANCELLED':'已取消','COMPLETED':'已完成','REFUNDED':'已退款'};
+        const statusColors = {'PENDING':'#f59e0b','PAID':'#3b82f6','CONFIRMED':'#8b5cf6','CANCELLED':'#6b7280','COMPLETED':'#10b981','REFUNDED':'#ef4444'};
+
+        const maxRevenue = Math.max(...monthly.map(m => parseFloat(m.revenue || 0)), 1);
+
+        container.innerHTML = `
+            <div class="admin-toolbar">
+                <h3>营收管理</h3>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <select id="exportOrderStatus" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;">
+                        <option value="">全部状态</option>
+                        <option value="PAID">已支付</option>
+                        <option value="CONFIRMED">已确认</option>
+                        <option value="COMPLETED">已完成</option>
+                        <option value="CANCELLED">已取消</option>
+                        <option value="REFUNDED">已退款</option>
+                    </select>
+                    <button class="btn btn-outline" onclick="exportOrders()"><i class="fas fa-download"></i> 导出订单明细</button>
+                    <button class="btn btn-primary" onclick="exportRevenue()"><i class="fas fa-file-excel"></i> 导出营收报表</button>
+                    <button class="btn btn-outline" onclick="exportReviews()"><i class="fas fa-star"></i> 导出评价数据</button>
+                </div>
+            </div>
+
+            <div class="stats-grid" style="margin-bottom:24px;">
+                <div class="stat-card stat-green">
+                    <div class="stat-icon"><i class="fas fa-yen-sign"></i></div>
+                    <div class="stat-info"><span class="stat-num">¥${parseFloat(ov.total_revenue).toLocaleString()}</span><span class="stat-label">累计营收</span></div>
+                </div>
+                <div class="stat-card stat-blue">
+                    <div class="stat-icon"><i class="fas fa-calendar-alt"></i></div>
+                    <div class="stat-info"><span class="stat-num">¥${parseFloat(ov.month_revenue).toLocaleString()}</span><span class="stat-label">本月营收</span></div>
+                </div>
+                <div class="stat-card stat-orange">
+                    <div class="stat-icon"><i class="fas fa-chart-line"></i></div>
+                    <div class="stat-info"><span class="stat-num">¥${parseFloat(ov.year_revenue).toLocaleString()}</span><span class="stat-label">年度营收</span></div>
+                </div>
+                <div class="stat-card stat-purple">
+                    <div class="stat-icon"><i class="fas fa-receipt"></i></div>
+                    <div class="stat-info"><span class="stat-num">¥${parseFloat(ov.avg_order).toLocaleString()}</span><span class="stat-label">客单价</span></div>
+                </div>
+                <div class="stat-card stat-teal">
+                    <div class="stat-icon"><i class="fas fa-shopping-cart"></i></div>
+                    <div class="stat-info"><span class="stat-num">${ov.total_orders}</span><span class="stat-label">有效订单</span></div>
+                </div>
+                <div class="stat-card stat-red">
+                    <div class="stat-icon"><i class="fas fa-undo"></i></div>
+                    <div class="stat-info"><span class="stat-num">${ov.refund_count}</span><span class="stat-label">退款单数</span></div>
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
+                <div class="admin-card">
+                    <h4 style="margin-bottom:16px;color:var(--gray-700);"><i class="fas fa-chart-bar" style="color:var(--primary);"></i> 月度营收趋势</h4>
+                    <div style="display:flex;align-items:flex-end;gap:6px;height:200px;padding:0 4px;">
+                        ${monthly.map(m => {
+                            const rev = parseFloat(m.revenue || 0);
+                            const pct = Math.max((rev / maxRevenue) * 100, 2);
+                            const label = m.month ? m.month.split('-')[1] + '月' : '';
+                            return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">
+                                <div style="font-size:11px;color:var(--gray-500);">¥${(rev/10000).toFixed(1)}万</div>
+                                <div style="width:100%;background:linear-gradient(180deg,var(--primary),#60a5fa);border-radius:4px 4px 0 0;height:${pct}%;min-height:4px;transition:height .3s;"></div>
+                                <div style="font-size:11px;color:var(--gray-500);">${label}</div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+                <div class="admin-card">
+                    <h4 style="margin-bottom:16px;color:var(--gray-700);"><i class="fas fa-pie-chart" style="color:var(--primary);"></i> 订单状态分布</h4>
+                    <div style="display:flex;flex-direction:column;gap:10px;">
+                        ${statuses.map(s => {
+                            const total = statuses.reduce((a,b) => a + parseInt(b.order_count||0), 0);
+                            const pct = total > 0 ? (parseInt(s.order_count||0)/total*100).toFixed(1) : 0;
+                            const color = statusColors[s.order_status] || '#6b7280';
+                            return `<div>
+                                <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                                    <span style="font-size:13px;">${statusMap[s.order_status]||s.order_status}</span>
+                                    <span style="font-size:13px;color:var(--gray-500);">${s.order_count}单 (¥${parseFloat(s.revenue||0).toLocaleString()})</span>
+                                </div>
+                                <div style="background:var(--gray-100);border-radius:4px;height:8px;overflow:hidden;">
+                                    <div style="background:${color};height:100%;width:${pct}%;border-radius:4px;transition:width .3s;"></div>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-card" style="margin-bottom:24px;">
+                <h4 style="margin-bottom:16px;color:var(--gray-700);"><i class="fas fa-route" style="color:var(--primary);"></i> 线路营收排行</h4>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>排名</th><th>线路名称</th><th>目的地</th><th>订单数</th><th>营收金额</th><th>出游人数</th><th>占比</th></tr></thead>
+                    <tbody>${routes.map((r, i) => {
+                        const totalRev = routes.reduce((a,b) => a + parseFloat(b.revenue||0), 0);
+                        const pct = totalRev > 0 ? (parseFloat(r.revenue||0)/totalRev*100).toFixed(1) : 0;
+                        return `<tr>
+                            <td><span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:${i<3?'var(--primary)':'var(--gray-200)'};color:${i<3?'#fff':'var(--gray-600)'};font-size:12px;font-weight:600;">${i+1}</span></td>
+                            <td>${escapeHtml(r.route_name||'')}</td>
+                            <td>${escapeHtml(r.destination||'')}</td>
+                            <td>${r.order_count||0}</td>
+                            <td style="font-weight:600;color:var(--primary);">¥${parseFloat(r.revenue||0).toLocaleString()}</td>
+                            <td>${r.people_total||0}</td>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:6px;">
+                                    <div style="flex:1;background:var(--gray-100);border-radius:4px;height:6px;overflow:hidden;">
+                                        <div style="background:var(--primary);height:100%;width:${pct}%;border-radius:4px;"></div>
+                                    </div>
+                                    <span style="font-size:12px;color:var(--gray-500);min-width:36px;">${pct}%</span>
+                                </div>
+                            </td>
+                        </tr>`;
+                    }).join('')}</tbody>
+                </table></div>
+            </div>
+
+            <div class="admin-card">
+                <h4 style="margin-bottom:16px;color:var(--gray-700);"><i class="fas fa-table" style="color:var(--primary);"></i> 月度营收明细</h4>
+                <div class="table-responsive"><table class="admin-table">
+                    <thead><tr><th>月份</th><th>营收金额</th><th>订单数</th><th>出游人数</th><th>客单价</th></tr></thead>
+                    <tbody>${monthly.map(m => {
+                        const rev = parseFloat(m.revenue || 0);
+                        const cnt = parseInt(m.order_count || 0);
+                        const avg = cnt > 0 ? (rev/cnt).toFixed(0) : '-';
+                        return `<tr>
+                            <td>${m.month||''}</td>
+                            <td style="font-weight:600;">¥${rev.toLocaleString()}</td>
+                            <td>${cnt}</td>
+                            <td>${m.people_total||0}</td>
+                            <td>${avg !== '-' ? '¥'+parseInt(avg).toLocaleString() : '-'}</td>
+                        </tr>`;
+                    }).join('')}
+                    ${monthly.length > 0 ? `<tr style="background:var(--gray-50);font-weight:600;">
+                        <td>合计</td>
+                        <td style="color:var(--primary);">¥${monthly.reduce((a,m)=>a+parseFloat(m.revenue||0),0).toLocaleString()}</td>
+                        <td>${monthly.reduce((a,m)=>a+parseInt(m.order_count||0),0)}</td>
+                        <td>${monthly.reduce((a,m)=>a+parseInt(m.people_total||0),0)}</td>
+                        <td>-</td>
+                    </tr>` : '<tr><td colspan="5" class="empty-text">暂无数据</td></tr>'}</tbody>
+                </table></div>
+            </div>
+        `;
+    } catch (e) { console.error(e); container.innerHTML = '<p class="empty-text">加载失败</p>'; }
+}
+
+async function downloadFile(url, filename) {
+    try {
+        showToast('正在生成文件...', 'info');
+        const res = await fetch(url);
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            showToast(data.msg || '导出失败，请检查是否已登录', 'error');
+            return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            document.body.removeChild(a);
+            URL.revokeObjectURL(blobUrl);
+        }, 3000);
+        showToast('导出成功', 'success');
+    } catch (e) {
+        showToast('导出失败：' + e.message, 'error');
+    }
+}
+
+function exportOrders() {
+    const status = document.getElementById('exportOrderStatus')?.value || '';
+    let url = '/api/admin/export/orders?';
+    if (status) url += `status=${status}&`;
+    downloadFile(url, `订单导出_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+function exportRevenue() {
+    const year = new Date().getFullYear();
+    downloadFile(`/api/admin/export/revenue?year=${year}`, `营收报表_${year}_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+function exportReviews() {
+    downloadFile('/api/admin/export/reviews', `评价导出_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadStats();
+    loadTabContent();
+});
+</script>
+{% endblock %}

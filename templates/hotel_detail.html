@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}酒店详情 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <div id="hotelDetail" class="route-detail">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const hotelId = {{ hotel_id }};
+
+async function loadHotelDetail() {
+    try {
+        const res = await fetch(`/api/hotels/${hotelId}`);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderHotelDetail(data.data);
+        } else {
+            document.getElementById('hotelDetail').innerHTML = '<p class="empty-text">酒店不存在</p>';
+        }
+    } catch (e) {
+        document.getElementById('hotelDetail').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderHotelDetail(h) {
+    const container = document.getElementById('hotelDetail');
+    loadGalleryHtml('hotels', hotelId).then(galleryHtml => {
+        container.innerHTML = `
+            <div class="detail-header">
+                <div class="detail-img">
+                    <img src="${h.image_url || ''}" alt="${h.hotel_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22600%22 height=%22400%22><rect fill=%22%23fce4ec%22 width=%22600%22 height=%22400%22/><text fill=%22%23c62828%22 font-size=%2224%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${h.hotel_name}</text></svg>'" onclick="openLightbox(this.src)" style="cursor:pointer">
+                </div>
+                <div class="detail-info">
+                    <span class="detail-category">${'★'.repeat(h.star_level || 0)} ${h.star_level ? h.star_level + '星级' : '酒店'}</span>
+                    <h1>${escapeHtml(h.hotel_name)}</h1>
+                    <div class="detail-meta">
+                        <span><i class="fas fa-map-marker-alt"></i> ${escapeHtml(h.city)}</span>
+                        ${h.rating ? `<span><i class="fas fa-star" style="color:#f59e0b"></i> ${h.rating}分</span>` : ''}
+                        ${h.rooms && h.rooms.length > 0 ? `<span><i class="fas fa-bed"></i> ${h.rooms.length}种房型</span>` : ''}
+                    </div>
+                    <div class="detail-price-box">
+                        ${h.min_price ?
+                            `<span class="detail-price">¥${h.min_price}</span><span class="detail-price-unit">/晚起</span>` :
+                            `<span class="detail-price" style="color:#666">暂无报价</span>`
+                        }
+                    </div>
+                    ${h.address ? `<div class="detail-desc"><i class="fas fa-location-dot"></i> ${escapeHtml(h.address)}</div>` : ''}
+                    ${h.phone ? `<div class="detail-desc"><i class="fas fa-phone"></i> ${escapeHtml(h.phone)}</div>` : ''}
+                </div>
+            </div>
+
+            ${h.description ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-info-circle"></i> 酒店介绍</h2>
+                <div class="itinerary-content">${escapeHtml(h.description)}</div>
+            </div>` : ''}
+
+            ${galleryHtml}
+
+            ${h.rooms && h.rooms.length > 0 ? `
+            <div class="detail-section">
+                <h2><i class="fas fa-bed"></i> 房型列表</h2>
+                <div class="table-responsive">
+                    <table class="admin-table" style="margin-top:10px;">
+                        <thead>
+                            <tr>
+                                <th>房型</th>
+                                <th>床型</th>
+                                <th>面积</th>
+                                <th>可住</th>
+                                <th>价格/晚</th>
+                                <th>设施</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${h.rooms.map(r => `
+                                <tr>
+                                    <td><strong>${escapeHtml(r.room_name)}</strong></td>
+                                    <td>${escapeHtml(r.bed_type || '-')}</td>
+                                    <td>${escapeHtml(r.area || '-')}</td>
+                                    <td>${r.max_occupancy || 2}人</td>
+                                    <td style="color:#e74c3c;font-weight:bold;">¥${r.price}</td>
+                                    <td>${escapeHtml(r.amenities || '-')}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>` : '<div class="detail-section"><p class="empty-text">暂无房型信息</p></div>'}
+        `;
+    });
+}
+
+document.addEventListener('DOMContentLoaded', loadHotelDetail);
+</script>
+{% endblock %}

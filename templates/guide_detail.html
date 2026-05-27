@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}导游详情 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <div id="guideDetail" class="route-detail">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const guideId = {{ guide_id }};
+
+async function loadGuideDetail() {
+    try {
+        const res = await fetch(`/api/guides/${guideId}`);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderGuideDetail(data.data);
+        } else {
+            document.getElementById('guideDetail').innerHTML = '<p class="empty-text">导游不存在</p>';
+        }
+    } catch (e) {
+        document.getElementById('guideDetail').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+async function renderGuideDetail(g) {
+    const container = document.getElementById('guideDetail');
+
+    let scoresData = null;
+    try {
+        const res = await fetch(`/api/guides/${guideId}/scores`);
+        const data = await res.json();
+        if (data.code === 200) scoresData = data.data;
+    } catch (e) {}
+
+    container.innerHTML = `
+        <div class="detail-header">
+            <div class="guide-detail-avatar">
+                <img src="${g.avatar_url || ''}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22200%22><rect fill=%22%23e3f2fd%22 width=%22200%22 height=%22200%22/><text fill=%22%231565c0%22 font-size=%2260%22 x=%2250%25%22 y=%2255%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${g.guide_name.charAt(0)}</text></svg>'">
+            </div>
+            <div class="detail-info">
+                <span class="detail-category">专业导游</span>
+                <h1>${escapeHtml(g.guide_name)}</h1>
+                <div class="detail-meta">
+                    ${g.gender ? `<span><i class="fas fa-${g.gender === '女' ? 'venus' : 'mars'}"></i> ${g.gender}</span>` : ''}
+                    ${g.experience ? `<span><i class="fas fa-briefcase"></i> ${g.experience}年经验</span>` : ''}
+                    ${g.rating ? `<span><i class="fas fa-star" style="color:#f59e0b"></i> ${g.rating}分</span>` : ''}
+                    ${g.total_groups ? `<span><i class="fas fa-users"></i> 累计带团${g.total_groups}次</span>` : ''}
+                </div>
+                ${g.cert_no ? `<div class="detail-desc"><i class="fas fa-id-card"></i> 导游证号：${escapeHtml(g.cert_no)}</div>` : ''}
+                ${g.language ? `<div class="detail-desc"><i class="fas fa-language"></i> 服务语言：${escapeHtml(g.language)}</div>` : ''}
+                ${g.specialty ? `<div class="detail-desc"><i class="fas fa-award"></i> 专长领域：${g.specialty.split('|').map(s => `<span class="guide-tag">${escapeHtml(s.trim())}</span>`).join(' ')}</div>` : ''}
+            </div>
+        </div>
+
+        ${g.introduction ? `
+        <div class="detail-section">
+            <h2><i class="fas fa-user-circle"></i> 个人介绍</h2>
+            <div class="itinerary-content">${escapeHtml(g.introduction)}</div>
+        </div>` : ''}
+
+        ${scoresData && scoresData.review_count > 0 ? `
+        <div class="detail-section">
+            <h2><i class="fas fa-chart-radar"></i> 服务评分</h2>
+            <div class="scores-container">
+                <div class="radar-chart-wrap">
+                    <canvas id="radarChart" width="360" height="360"></canvas>
+                </div>
+                <div class="scores-detail">
+                    <div class="score-item">
+                        <span class="score-label"><i class="fas fa-mountain"></i> 景观</span>
+                        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${(scoresData.avg_scenery || 0) / 5 * 100}%"></div></div>
+                        <span class="score-value">${scoresData.avg_scenery || '-'}</span>
+                    </div>
+                    <div class="score-item">
+                        <span class="score-label"><i class="fas fa-concierge-bell"></i> 服务</span>
+                        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${(scoresData.avg_service || 0) / 5 * 100}%"></div></div>
+                        <span class="score-value">${scoresData.avg_service || '-'}</span>
+                    </div>
+                    <div class="score-item">
+                        <span class="score-label"><i class="fas fa-bus"></i> 交通</span>
+                        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${(scoresData.avg_transport || 0) / 5 * 100}%"></div></div>
+                        <span class="score-value">${scoresData.avg_transport || '-'}</span>
+                    </div>
+                    <div class="score-item">
+                        <span class="score-label"><i class="fas fa-bed"></i> 住宿</span>
+                        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${(scoresData.avg_accommodation || 0) / 5 * 100}%"></div></div>
+                        <span class="score-value">${scoresData.avg_accommodation || '-'}</span>
+                    </div>
+                    <div class="score-item">
+                        <span class="score-label"><i class="fas fa-utensils"></i> 餐饮</span>
+                        <div class="score-bar-bg"><div class="score-bar-fill" style="width:${(scoresData.avg_food || 0) / 5 * 100}%"></div></div>
+                        <span class="score-value">${scoresData.avg_food || '-'}</span>
+                    </div>
+                    <div class="score-total">共 ${scoresData.review_count} 条评价</div>
+                </div>
+            </div>
+        </div>` : ''}
+
+        ${g.recent_groups && g.recent_groups.length > 0 ? `
+        <div class="detail-section">
+            <h2><i class="fas fa-calendar-alt"></i> 近期带团</h2>
+            <div class="group-list">
+                ${g.recent_groups.map(grp => `
+                    <div class="group-item">
+                        <div class="group-date">
+                            <div class="group-depart">${formatDate(grp.departure_date)}</div>
+                            <div class="group-return">至 ${formatDate(grp.return_date)}</div>
+                        </div>
+                        <div class="group-info" style="flex:1">
+                            <div><strong>${escapeHtml(grp.route_name)}</strong></div>
+                            <div><i class="fas fa-map-marker-alt"></i> ${escapeHtml(grp.destination)} | ${grp.days}天</div>
+                        </div>
+                        <div class="group-info">
+                            <span><i class="fas fa-users"></i> ${grp.current_people}/${grp.max_people}人</span>
+                        </div>
+                        <a href="/routes/${grp.route_id}" class="btn btn-primary" style="text-decoration:none;">查看线路</a>
+                    </div>
+                `).join('')}
+            </div>
+        </div>` : ''}
+    `;
+
+    if (scoresData && scoresData.review_count > 0) {
+        drawRadarChart(scoresData);
+    }
+}
+
+function drawRadarChart(scores) {
+    const canvas = document.getElementById('radarChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const cx = w / 2, cy = h / 2;
+    const maxR = Math.min(w, h) / 2 - 50;
+    const labels = ['景观', '服务', '交通', '住宿', '餐饮'];
+    const values = [
+        scores.avg_scenery || 0,
+        scores.avg_service || 0,
+        scores.avg_transport || 0,
+        scores.avg_accommodation || 0,
+        scores.avg_food || 0
+    ];
+    const n = labels.length;
+
+    ctx.clearRect(0, 0, w, h);
+
+    for (let level = 5; level >= 1; level--) {
+        const r = maxR * level / 5;
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+            const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+            const x = cx + r * Math.cos(angle);
+            const y = cy + r * Math.sin(angle);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = '#ddd';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        if (level === 5) { ctx.fillStyle = 'rgba(59,130,246,0.03)'; ctx.fill(); }
+    }
+
+    for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + maxR * Math.cos(angle), cy + maxR * Math.sin(angle));
+        ctx.strokeStyle = '#e5e7eb';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        const lx = cx + (maxR + 28) * Math.cos(angle);
+        const ly = cy + (maxR + 28) * Math.sin(angle);
+        ctx.fillStyle = '#374151';
+        ctx.font = '13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labels[i], lx, ly);
+    }
+
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+        const r = maxR * values[i] / 5;
+        const x = cx + r * Math.cos(angle);
+        const y = cy + r * Math.sin(angle);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(59,130,246,0.15)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(59,130,246,0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * i / n) - Math.PI / 2;
+        const r = maxR * values[i] / 5;
+        const x = cx + r * Math.cos(angle);
+        const y = cy + r * Math.sin(angle);
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+document.addEventListener('DOMContentLoaded', loadGuideDetail);
+</script>
+{% endblock %}

@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+
+{% block title %}我的订单 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1><i class="fas fa-receipt"></i> 我的订单</h1>
+        <p>查看和管理您的旅游订单</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="order-tabs">
+            <button class="order-tab active" onclick="filterOrders('')">全部</button>
+            <button class="order-tab" onclick="filterOrders('PENDING')">待支付</button>
+            <button class="order-tab" onclick="filterOrders('PAID')">已支付</button>
+            <button class="order-tab" onclick="filterOrders('CONFIRMED')">已确认</button>
+            <button class="order-tab" onclick="filterOrders('COMPLETED')">已完成</button>
+            <button class="order-tab" onclick="filterOrders('CANCELLED')">已取消</button>
+        </div>
+        <div id="orderList"></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentFilter = '';
+
+const statusMap = {
+    'PENDING': { text: '待支付', class: 'status-pending' },
+    'PAID': { text: '已支付', class: 'status-paid' },
+    'CONFIRMED': { text: '已确认', class: 'status-confirmed' },
+    'CANCELLED': { text: '已取消', class: 'status-cancelled' },
+    'COMPLETED': { text: '已完成', class: 'status-completed' },
+    'REFUNDED': { text: '已退款', class: 'status-refunded' }
+};
+
+function filterOrders(status) {
+    currentFilter = status;
+    document.querySelectorAll('.order-tab').forEach(t => t.classList.remove('active'));
+    event.target.classList.add('active');
+    loadOrders();
+}
+
+async function loadOrders() {
+    try {
+        const res = await fetch('/api/orders');
+        const data = await res.json();
+        if (data.code === 200) {
+            let orders = data.data.list || data.data;
+            if (currentFilter) {
+                orders = orders.filter(o => o.order_status === currentFilter);
+            }
+            renderOrders(orders);
+        } else if (data.code === 401) {
+            window.location.href = '/login';
+        }
+    } catch (e) {
+        document.getElementById('orderList').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderOrders(orders) {
+    const container = document.getElementById('orderList');
+    if (!orders || orders.length === 0) {
+        container.innerHTML = '<p class="empty-text">暂无订单</p>';
+        return;
+    }
+    container.innerHTML = orders.map(o => {
+        const status = statusMap[o.order_status] || { text: o.order_status, class: '' };
+        return `
+        <div class="order-card">
+            <div class="order-header">
+                <span class="order-no">订单号：${o.order_no}</span>
+                <span class="order-status ${status.class}">${status.text}</span>
+            </div>
+            <div class="order-body">
+                <div class="order-info-grid">
+                    <div class="order-info-item">
+                        <label>线路</label>
+                        <span>${o.route_name || '-'}</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>目的地</label>
+                        <span>${o.destination || '-'}</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>出发日期</label>
+                        <span>${formatDate(o.departure_date)}</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>行程天数</label>
+                        <span>${o.days || '-'}天</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>人数</label>
+                        <span>${o.people_count}人</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>总金额</label>
+                        <span class="order-amount">¥${o.total_amount}</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>联系人</label>
+                        <span>${o.contact_name}</span>
+                    </div>
+                    <div class="order-info-item">
+                        <label>联系电话</label>
+                        <span>${o.contact_phone}</span>
+                    </div>
+                </div>
+                ${o.remark ? `<div class="order-remark"><i class="fas fa-comment"></i> ${o.remark}</div>` : ''}
+            </div>
+            <div class="order-footer">
+                <span class="order-time">下单时间：${formatDateTime(o.create_time)}</span>
+                <div class="order-actions">
+                    ${o.order_status === 'PENDING' ? `
+                        <button class="btn btn-sm btn-primary" onclick="payOrder(${o.order_id})">立即支付</button>
+                        <button class="btn btn-sm btn-danger" onclick="cancelOrder(${o.order_id})">取消订单</button>
+                    ` : ''}
+                    ${o.order_status === 'PAID' || o.order_status === 'CONFIRMED' ? `
+                        <button class="btn btn-sm btn-warning" onclick="refundOrder(${o.order_id})">申请退款</button>
+                        <button class="btn btn-sm btn-danger" onclick="cancelOrder(${o.order_id})">取消订单</button>
+                    ` : ''}
+                    ${o.order_status === 'COMPLETED' ? `
+                        <button class="btn btn-sm btn-primary" onclick="reviewOrder(${o.order_id}, ${o.route_id || 0})">评价</button>
+                    ` : ''}
+                </div>
+            </div>
+        </div>
+    `}).join('');
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function formatDateTime(dateStr) {
+    if (!dateStr) return '-';
+    const d = new Date(dateStr);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+
+async function payOrder(orderId) {
+    showModal(`
+        <h3>选择支付方式</h3>
+        <div class="pay-methods">
+            <label class="pay-method"><input type="radio" name="payMethod" value="ALIPAY" checked><i class="fab fa-alipay"></i> 支付宝</label>
+            <label class="pay-method"><input type="radio" name="payMethod" value="WECHAT"><i class="fab fa-weixin"></i> 微信支付</label>
+            <label class="pay-method"><input type="radio" name="payMethod" value="BANK"><i class="fas fa-university"></i> 银行卡</label>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="hideModal()">取消</button>
+            <button class="btn btn-primary" onclick="confirmPay(${orderId})">确认支付</button>
+        </div>
+    `);
+}
+
+async function confirmPay(orderId) {
+    const payMethod = document.querySelector('input[name="payMethod"]:checked').value;
+    try {
+        const res = await fetch(`/api/orders/${orderId}/pay`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pay_method: payMethod })
+        });
+        const data = await res.json();
+        if (data.code === 200) {
+            hideModal();
+            showToast('支付成功！', 'success');
+            loadOrders();
+        } else {
+            showToast(data.msg, 'error');
+        }
+    } catch (e) {
+        showToast('支付失败', 'error');
+    }
+}
+
+async function cancelOrder(orderId) {
+    if (!confirm('确定要取消此订单吗？')) return;
+    try {
+        const res = await fetch(`/api/orders/${orderId}/cancel`, { method: 'POST' });
+        const data = await res.json();
+        if (data.code === 200) {
+            showToast('订单已取消', 'success');
+            loadOrders();
+        } else {
+            showToast(data.msg, 'error');
+        }
+    } catch (e) {
+        showToast('操作失败', 'error');
+    }
+}
+
+async function reviewOrder(orderId, routeId) {
+    let reviewImageUrls = [];
+    showModal(`
+        <h3>评价订单</h3>
+        <form id="reviewForm">
+            <div class="form-group">
+                <label>总体评分</label>
+                <div class="star-rating" id="starRating">
+                    ${[1,2,3,4,5].map(i => `<i class="fas fa-star star-btn" data-rating="${i}" onclick="setRating(${i})"></i>`).join('')}
+                </div>
+                <input type="hidden" id="reviewRating" value="5">
+            </div>
+            <div class="form-group">
+                <label>分项评分 <small>(1-5分，精确到0.5)</small></label>
+                <div class="score-input-group">
+                    <div class="score-input-item"><label>景观</label><input type="number" id="scoreScenery" value="5.0" min="1" max="5" step="0.5"></div>
+                    <div class="score-input-item"><label>服务</label><input type="number" id="scoreService" value="5.0" min="1" max="5" step="0.5"></div>
+                    <div class="score-input-item"><label>交通</label><input type="number" id="scoreTransport" value="5.0" min="1" max="5" step="0.5"></div>
+                    <div class="score-input-item"><label>住宿</label><input type="number" id="scoreAccommodation" value="5.0" min="1" max="5" step="0.5"></div>
+                    <div class="score-input-item"><label>餐饮</label><input type="number" id="scoreFood" value="5.0" min="1" max="5" step="0.5"></div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>评价内容</label>
+                <textarea id="reviewContent" rows="4" placeholder="分享您的旅行体验..."></textarea>
+            </div>
+            <div class="review-upload-area">
+                <label><i class="fas fa-image"></i> 上传图片 <input type="file" id="reviewFileInput" accept="image/*" multiple style="display:none" onchange="uploadReviewImages()"></label>
+                <div id="reviewUploadPreview" class="review-upload-preview"></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" onclick="hideModal()">取消</button>
+                <button type="submit" class="btn btn-primary">提交评价</button>
+            </div>
+        </form>
+    `);
+
+    setRating(5);
+
+    window.uploadReviewImages = async function() {
+        const input = document.getElementById('reviewFileInput');
+        if (!input.files || input.files.length === 0) return;
+        for (let i = 0; i < input.files.length && reviewImageUrls.length < 6; i++) {
+            const formData = new FormData();
+            formData.append('file', input.files[i]);
+            formData.append('ref_type', 'reviews');
+            formData.append('ref_id', 0);
+            formData.append('image_type', 'REVIEW');
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (data.code === 200) {
+                    reviewImageUrls.push(data.data.url);
+                }
+            } catch (e) { console.error(e); }
+        }
+        const preview = document.getElementById('reviewUploadPreview');
+        preview.innerHTML = reviewImageUrls.map(u => `<img src="${u}">`).join('');
+    };
+
+    document.getElementById('reviewForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const rating = parseInt(document.getElementById('reviewRating').value);
+        const content = document.getElementById('reviewContent').value.trim();
+        const scoreScenery = parseFloat(document.getElementById('scoreScenery').value) || 5.0;
+        const scoreService = parseFloat(document.getElementById('scoreService').value) || 5.0;
+        const scoreTransport = parseFloat(document.getElementById('scoreTransport').value) || 5.0;
+        const scoreAccommodation = parseFloat(document.getElementById('scoreAccommodation').value) || 5.0;
+        const scoreFood = parseFloat(document.getElementById('scoreFood').value) || 5.0;
+
+        try {
+            const res = await fetch('/api/reviews', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order_id: orderId, route_id: routeId, rating, content, images: reviewImageUrls.join(','), score_scenery: scoreScenery, score_service: scoreService, score_transport: scoreTransport, score_accommodation: scoreAccommodation, score_food: scoreFood })
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                hideModal();
+                showToast('评价成功！', 'success');
+                loadOrders();
+            } else {
+                showToast(data.msg, 'error');
+            }
+        } catch (e) {
+            showToast('评价失败', 'error');
+        }
+    });
+}
+
+async function refundOrder(orderId) {
+    if (!confirm('确定要申请退款吗？退款后名额将被释放。')) return;
+    try {
+        const res = await fetch(`/api/orders/${orderId}/refund`, { method: 'POST' });
+        const data = await res.json();
+        if (data.code === 200) {
+            showToast('退款申请已提交', 'success');
+            loadOrders();
+        } else {
+            showToast(data.msg, 'error');
+        }
+    } catch (e) {
+        showToast('操作失败', 'error');
+    }
+}
+
+function setRating(n) {
+    document.getElementById('reviewRating').value = n;
+    document.querySelectorAll('.star-btn').forEach((star, idx) => {
+        star.style.color = idx < n ? '#f59e0b' : '#ddd';
+    });
+}
+
+document.addEventListener('DOMContentLoaded', loadOrders);
+</script>
+{% endblock %}

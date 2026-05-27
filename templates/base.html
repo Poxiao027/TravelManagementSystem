@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}旅行社旅游管理系统{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <i class="fas fa-plane-departure"></i>
+                <span>畅游天下</span>
+            </a>
+            <div class="nav-menu">
+                <a href="/" class="nav-link {% if request.path == '/' %}active{% endif %}">首页</a>
+                <a href="/routes" class="nav-link {% if '/routes' in request.path %}active{% endif %}">旅游线路</a>
+                <a href="/attractions" class="nav-link {% if request.path == '/attractions' %}active{% endif %}">景点</a>
+                <a href="/hotels" class="nav-link {% if request.path == '/hotels' %}active{% endif %}">酒店</a>
+                <a href="/guides" class="nav-link {% if '/guides' in request.path %}active{% endif %}">导游</a>
+            </div>
+            <div class="nav-user" id="navUser">
+                <!-- 动态渲染 -->
+            </div>
+            <button class="nav-toggle" id="navToggle">
+                <i class="fas fa-bars"></i>
+            </button>
+        </div>
+    </nav>
+
+    <!-- 主要内容 -->
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-grid">
+                <div class="footer-col">
+                    <h3><i class="fas fa-plane-departure"></i> 畅游天下</h3>
+                    <p>专业旅行社旅游管理系统，为您提供最优质的旅游服务体验。</p>
+                </div>
+                <div class="footer-col">
+                    <h4>快速链接</h4>
+                    <a href="/routes">旅游线路</a>
+                    <a href="/attractions">热门景点</a>
+                    <a href="/hotels">酒店住宿</a>
+                </div>
+                <div class="footer-col">
+                    <h4>联系我们</h4>
+                    <p><i class="fas fa-phone"></i> 400-888-6666</p>
+                    <p><i class="fas fa-envelope"></i> service@changyou.com</p>
+                    <p><i class="fas fa-map-marker-alt"></i> 北京市朝阳区旅游大厦</p>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 畅游天下旅行社 版权所有</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Toast 通知 -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- 模态框 -->
+    <div id="modalOverlay" class="modal-overlay" style="display:none;">
+        <div class="modal-content" id="modalContent"></div>
+    </div>
+
+    <!-- 回到顶部 -->
+    <button id="backToTop" class="back-to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" style="display:none;">
+        <i class="fas fa-chevron-up"></i>
+    </button>
+
+    <script src="/static/js/app.js"></script>
+    <script>
+    window.addEventListener('scroll', function() {
+        document.getElementById('backToTop').style.display = window.scrollY > 300 ? 'flex' : 'none';
+    });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

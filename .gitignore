@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.pyo
+.secret_key
+test_*.py
+.env
+*.xlsx
+venv/
+.venv/
+.vscode/
+*.code-workspace

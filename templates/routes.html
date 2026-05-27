@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}旅游线路 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div class="container">
+        <h1><i class="fas fa-route"></i> 旅游线路</h1>
+        <p>精选优质旅游线路，总有一条适合您</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <!-- 筛选栏 -->
+        <div class="filter-bar">
+            <div class="filter-group">
+                <label>分类：</label>
+                <select id="filterCategory" onchange="loadRoutes()">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>出发城市：</label>
+                <select id="filterDeparture" onchange="loadRoutes()">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>搜索：</label>
+                <input type="text" id="filterKeyword" placeholder="搜索线路..." onkeyup="if(event.key==='Enter')loadRoutes()">
+            </div>
+            <button class="btn btn-primary" onclick="loadRoutes()"><i class="fas fa-search"></i> 搜索</button>
+        </div>
+
+        <!-- 线路列表 -->
+        <div class="route-grid" id="routeList"></div>
+
+        <!-- 分页 -->
+        <div class="pagination" id="pagination"></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1;
+
+// 加载筛选选项
+async function loadFilters() {
+    try {
+        const [catRes, depRes] = await Promise.all([
+            fetch('/api/routes/categories'),
+            fetch('/api/routes/departures')
+        ]);
+        const catData = await catRes.json();
+        const depData = await depRes.json();
+
+        if (catData.code === 200) {
+            const catSelect = document.getElementById('filterCategory');
+            catData.data.forEach(c => {
+                catSelect.innerHTML += `<option value="${c}">${c}</option>`;
+            });
+        }
+        if (depData.code === 200) {
+            const depSelect = document.getElementById('filterDeparture');
+            depData.data.forEach(c => {
+                depSelect.innerHTML += `<option value="${c}">${c}</option>`;
+            });
+        }
+    } catch (e) {
+        console.error(e);
+    }
+}
+
+// 从URL获取筛选参数
+function initFilters() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('category')) {
+        document.getElementById('filterCategory').value = params.get('category');
+    }
+    if (params.get('departure')) {
+        document.getElementById('filterDeparture').value = params.get('departure');
+    }
+    if (params.get('keyword')) {
+        document.getElementById('filterKeyword').value = params.get('keyword');
+    }
+}
+
+async function loadRoutes(page) {
+    if (page) currentPage = page;
+    const category = document.getElementById('filterCategory').value;
+    const departure = document.getElementById('filterDeparture').value;
+    const keyword = document.getElementById('filterKeyword').value;
+
+    let url = `/api/routes?page=${currentPage}&page_size=9`;
+    if (category) url += `&category=${encodeURIComponent(category)}`;
+    if (departure) url += `&departure=${encodeURIComponent(departure)}`;
+    if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderRoutes(data.data.list);
+            renderPagination(data.data);
+        }
+    } catch (e) {
+        console.error(e);
+        document.getElementById('routeList').innerHTML = '<p class="empty-text">加载失败，请稍后重试</p>';
+    }
+}
+
+function renderRoutes(routes) {
+    const container = document.getElementById('routeList');
+    if (!routes || routes.length === 0) {
+        container.innerHTML = '<p class="empty-text">暂无符合条件的线路</p>';
+        return;
+    }
+    container.innerHTML = routes.map(route => `
+        <div class="route-card" onclick="location.href='/routes/${route.route_id}'">
+            <div class="route-card-img">
+                <img src="${route.image_url || ''}" alt="${route.route_name}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22250%22><rect fill=%22%23e3f2fd%22 width=%22400%22 height=%22250%22/><text fill=%22%231976d2%22 font-size=%2220%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${route.destination}</text></svg>'">
+                ${route.discount_price ? '<span class="route-badge">特惠</span>' : ''}
+                <span class="route-days">${route.days}天</span>
+            </div>
+            <div class="route-card-body">
+                <h3 class="route-card-title">${route.route_name}</h3>
+                <div class="route-card-info">
+                    <span><i class="fas fa-map-marker-alt"></i> ${route.destination}</span>
+                    <span><i class="fas fa-bus"></i> ${route.departure_city}出发</span>
+                </div>
+                <div class="route-card-rating">
+                    ${route.avg_rating ? `<span class="rating-stars">${getStars(route.avg_rating)}</span><span class="rating-num">${route.avg_rating}</span><span class="review-count">(${route.review_count}评)</span>` : '<span class="no-rating">暂无评分</span>'}
+                </div>
+                <div class="route-card-price">
+                    ${route.discount_price ? 
+                        `<span class="price-current">¥${route.discount_price}</span><span class="price-original">¥${route.price}</span>` :
+                        `<span class="price-current">¥${route.price}</span>`
+                    }
+                    <span class="price-unit">/人起</span>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderPagination(pageData) {
+    const container = document.getElementById('pagination');
+    const { page, total_pages } = pageData;
+    if (total_pages <= 1) {
+        container.innerHTML = '';
+        return;
+    }
+    let html = '';
+    if (page > 1) {
+        html += `<button class="page-btn" onclick="loadRoutes(${page - 1})"><i class="fas fa-chevron-left"></i></button>`;
+    }
+    for (let i = 1; i <= total_pages; i++) {
+        if (i === page) {
+            html += `<button class="page-btn active">${i}</button>`;
+        } else if (Math.abs(i - page) <= 2 || i === 1 || i === total_pages) {
+            html += `<button class="page-btn" onclick="loadRoutes(${i})">${i}</button>`;
+        } else if (Math.abs(i - page) === 3) {
+            html += `<span class="page-ellipsis">...</span>`;
+        }
+    }
+    if (page < total_pages) {
+        html += `<button class="page-btn" onclick="loadRoutes(${page + 1})"><i class="fas fa-chevron-right"></i></button>`;
+    }
+    container.innerHTML = html;
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await loadFilters();
+    initFilters();
+    loadRoutes();
+});
+</script>
+{% endblock %}

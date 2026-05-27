@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}导游团队 - 畅游天下{% endblock %}
+
+{% block content %}
+<section class="section">
+    <div class="container">
+        <div class="section-header">
+            <h1><i class="fas fa-user-tie"></i> 导游团队</h1>
+            <p>专业导游，带您领略不一样的风景</p>
+        </div>
+        <div class="search-bar" style="max-width:400px;margin:0 auto 30px;">
+            <input type="text" id="guideSearch" placeholder="搜索导游姓名、专长、语言..." onkeyup="if(event.key==='Enter')searchGuides()">
+            <button class="btn btn-primary" onclick="searchGuides()"><i class="fas fa-search"></i></button>
+        </div>
+        <div id="guideGrid" class="guide-grid">
+            <div class="loading-text"><i class="fas fa-spinner fa-spin"></i> 加载中...</div>
+        </div>
+        <div id="guidePagination" class="pagination"></div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let guidePage = 1;
+
+async function loadGuides(page) {
+    if (page) guidePage = page;
+    const keyword = document.getElementById('guideSearch').value.trim();
+    try {
+        const res = await fetch(`/api/guides?page=${guidePage}&page_size=12&keyword=${encodeURIComponent(keyword)}`);
+        const data = await res.json();
+        if (data.code === 200) {
+            renderGuides(data.data);
+        }
+    } catch (e) {
+        document.getElementById('guideGrid').innerHTML = '<p class="empty-text">加载失败</p>';
+    }
+}
+
+function renderGuides(d) {
+    const grid = document.getElementById('guideGrid');
+    if (d.list.length === 0) {
+        grid.innerHTML = '<p class="empty-text">暂无导游信息</p>';
+        return;
+    }
+    grid.innerHTML = d.list.map(g => `
+        <div class="guide-card" onclick="location.href='/guides/${g.guide_id}'">
+            <div class="guide-card-avatar">
+                <img src="${g.avatar_url || ''}" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%22120%22><rect fill=%22%23e3f2fd%22 width=%22120%22 height=%22120%22/><text fill=%22%231565c0%22 font-size=%2240%22 x=%2250%25%22 y=%2255%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22>${g.guide_name.charAt(0)}</text></svg>'">
+            </div>
+            <div class="guide-card-body">
+                <h3>${escapeHtml(g.guide_name)}</h3>
+                <div class="guide-card-meta">
+                    ${g.experience ? `<span><i class="fas fa-briefcase"></i> ${g.experience}年经验</span>` : ''}
+                    ${g.rating ? `<span><i class="fas fa-star" style="color:#f59e0b"></i> ${g.rating}分</span>` : ''}
+                    ${g.total_groups ? `<span><i class="fas fa-users"></i> 带${g.total_groups}团</span>` : ''}
+                </div>
+                ${g.specialty ? `<div class="guide-card-tags">${g.specialty.split('|').map(s => `<span class="guide-tag">${escapeHtml(s.trim())}</span>`).join('')}</div>` : ''}
+                ${g.language ? `<div class="guide-card-lang"><i class="fas fa-language"></i> ${escapeHtml(g.language)}</div>` : ''}
+            </div>
+        </div>
+    `).join('');
+
+    let pHtml = '';
+    if (d.total_pages > 1) {
+        if (d.page > 1) pHtml += `<button class="btn btn-outline" onclick="loadGuides(${d.page-1})"><i class="fas fa-chevron-left"></i></button>`;
+        for (let i = 1; i <= d.total_pages && i <= 7; i++) {
+            pHtml += `<button class="btn ${i === d.page ? 'btn-primary' : 'btn-outline'}" onclick="loadGuides(${i})">${i}</button>`;
+        }
+        if (d.page < d.total_pages) pHtml += `<button class="btn btn-outline" onclick="loadGuides(${d.page+1})"><i class="fas fa-chevron-right"></i></button>`;
+    }
+    document.getElementById('guidePagination').innerHTML = pHtml;
+}
+
+function searchGuides() { loadGuides(1); }
+
+document.addEventListener('DOMContentLoaded', () => loadGuides(1));
+</script>
+{% endblock %}
